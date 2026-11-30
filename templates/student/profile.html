@@ -122,6 +122,57 @@
     background: linear-gradient(135deg, #2563eb, #1d4ed8);
   }
 
+  .profile-photo-spinner {
+    display: none;
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: rgba(15, 23, 42, 0.65);
+    color: #ffffff;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.45rem;
+    z-index: 3;
+  }
+
+  .sr-file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  .profile-photo-status-bar {
+    margin-top: 1rem;
+    padding: 0.65rem 0.95rem;
+    border-radius: 12px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    display: none;
+    align-items: center;
+    gap: 0.5rem;
+    position: relative;
+    z-index: 2;
+  }
+  .profile-photo-status-bar.is-loading {
+    background: rgba(37, 99, 235, 0.25);
+    border: 1px solid rgba(147, 197, 253, 0.45);
+    color: #dbeafe;
+  }
+  .profile-photo-status-bar.is-success {
+    background: rgba(16, 185, 129, 0.22);
+    border: 1px solid rgba(110, 231, 183, 0.45);
+    color: #d1fae5;
+  }
+  .profile-photo-status-bar.is-error {
+    background: rgba(239, 68, 68, 0.25);
+    border: 1px solid rgba(252, 165, 165, 0.55);
+    color: #fee2e2;
+  }
+
   .candidate-title-block h1 {
     font-size: 1.85rem;
     font-weight: 900;
@@ -579,19 +630,19 @@
     <div class="profile-banner-inner">
       <div class="candidate-core-meta">
         {% set stu_photo_id = (student.profile_photo_id if student else None) or current_user_photo_id %}
-        <div class="candidate-avatar-large" onclick="document.getElementById('profilePhotoInput').click()" style="cursor: pointer;" title="Click to upload or change your profile picture">
-          {% if stu_photo_id %}
-          <img src="{{ url_for('file_serving.view_file_inline', file_id=stu_photo_id) }}" alt="{{ student.name or 'Profile Photo' }}" class="avatar-real-img">
-          {% else %}
-          {{ (student.name or 'S')[0]|upper }}
-          {% endif %}
-          <button type="button" onclick="event.stopPropagation(); document.getElementById('profilePhotoInput').click()" class="avatar-upload-trigger" title="Upload original profile photo (JPG/PNG/WEBP)" aria-label="Upload profile photo">
+        <label for="profilePhotoInput" class="candidate-avatar-large" onclick="try{document.getElementById('profilePhotoInput').value='';}catch(e){}" style="cursor: pointer; margin: 0;" title="Tap to upload or change your profile picture (Max 3MB)">
+          <span id="profileAvatarLetter" style="display: {{ 'none' if stu_photo_id else 'inline' }};">{{ (student.name or 'S')[0]|upper }}</span>
+          <img id="profileAvatarImg" src="{{ url_for('file_serving.view_file_inline', file_id=stu_photo_id) if stu_photo_id else '' }}" data-saved-src="{{ url_for('file_serving.view_file_inline', file_id=stu_photo_id) if stu_photo_id else '' }}" alt="{{ student.name or 'Profile Photo' }}" class="avatar-real-img" style="display: {{ 'block' if stu_photo_id else 'none' }};">
+          <span id="profilePhotoSpinner" class="profile-photo-spinner">
+            <i class="ph-bold ph-spinner ph-spin"></i>
+          </span>
+          <span class="avatar-upload-trigger" title="Upload original profile photo (JPG/PNG/WEBP, Max 3MB)" aria-label="Upload profile photo">
             <i class="ph-bold ph-camera"></i>
-          </button>
-        </div>
-        <form id="profilePhotoForm" action="{{ url_for('upload_profile_photo') }}" method="POST" enctype="multipart/form-data" style="display: none;">
+          </span>
+        </label>
+        <form id="profilePhotoForm" action="{{ url_for('upload_profile_photo') }}" method="POST" enctype="multipart/form-data" style="position: relative; width: 0; height: 0; overflow: hidden;">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-          <input type="file" id="profilePhotoInput" name="profile_photo" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onchange="if(this.files.length){ document.getElementById('profilePhotoForm').submit(); }">
+          <input type="file" id="profilePhotoInput" name="profile_photo" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" class="sr-file-input" onchange="handleProfilePhotoUpload(this)">
         </form>
         <div class="candidate-title-block">
           <h1>{{ student.name or 'Student Name' }}</h1>
@@ -623,6 +674,10 @@
       </div>
 
       <div class="profile-header-actions">
+        <label for="profilePhotoInput" onclick="try{document.getElementById('profilePhotoInput').value='';}catch(e){}" class="btn-prof-action glass" style="cursor: pointer; margin: 0;">
+          <i class="ph-bold ph-camera"></i>
+          <span>Photo (Max 3MB)</span>
+        </label>
         <a href="{{ url_for('complete_profile') }}" class="btn-prof-action primary">
           <i class="ph-bold ph-pencil-simple"></i>
           <span>Edit Profile Data</span>
@@ -632,6 +687,10 @@
           <span>Dashboard</span>
         </a>
       </div>
+    </div>
+    <div id="profilePhotoStatusBar" class="profile-photo-status-bar">
+      <i id="profilePhotoStatusIcon" class="ph-bold ph-info"></i>
+      <span id="profilePhotoStatusText"></span>
     </div>
   </section>
 
@@ -951,7 +1010,32 @@
   </div>
 </div>
 
+<script src="{{ url_for('static', filename='js/photo-upload.js') }}?v={{ asset_version }}"></script>
 <script>
+function handleProfilePhotoUpload(input) {
+  if (!input || !input.files || !input.files.length) return;
+  if (!window.CbsPhotoUploader) {
+    const form = document.getElementById('profilePhotoForm');
+    if (form) form.submit();
+    return;
+  }
+  window.CbsPhotoUploader.bindUploadWidget(input, {
+    uploadUrl: "{{ url_for('upload_profile_photo') }}",
+    imgId: 'profileAvatarImg',
+    letterId: 'profileAvatarLetter',
+    spinnerId: 'profilePhotoSpinner',
+    loadingText: 'Optimizing & uploading profile photo...',
+    successPrefix: 'Profile photo updated',
+    successSuffix: '!',
+    statusIds: {
+      boxId: 'profilePhotoStatusBar',
+      iconId: 'profilePhotoStatusIcon',
+      textId: 'profilePhotoStatusText',
+      baseClass: 'profile-photo-status-bar'
+    }
+  });
+}
+
 function openEditRollModal() {
   const modal = document.getElementById('editRollModal');
   if (modal) modal.style.display = 'flex';

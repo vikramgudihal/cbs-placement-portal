@@ -1,4 +1,4 @@
-from flask import Flask, render_template, redirect, url_for, session, request, flash, send_from_directory
+from flask import Flask, render_template, redirect, url_for, session, request, flash, send_from_directory, jsonify
 from utils.db import get_db, get_fs
 from utils.auth import hash_password, verify_password, login_required
 import os
@@ -583,6 +583,19 @@ def forbidden_error(e):
 @app.errorhandler(404)
 def not_found_error(e):
     return render_template('errors/404.html'), 404
+
+@app.errorhandler(413)
+def request_entity_too_large(e):
+    max_msg = "Selected file exceeds the maximum allowed upload size (Max 3MB for photos, 4MB max request). Please choose a smaller file."
+    is_ajax = (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in (request.headers.get('Accept') or '')
+        or request.path.startswith('/api/')
+    )
+    if is_ajax:
+        return jsonify({'success': False, 'error': max_msg, 'max_size_mb': 3}), 413
+    flash(max_msg, "error")
+    return redirect(request.referrer or url_for('home'))
 
 @app.errorhandler(429)
 def ratelimit_handler(e):
@@ -4358,22 +4371,33 @@ def upload_profile_photo():
     user_id = session['user_id']
     role = session.get('role')
     redirect_target = url_for('student_profile') if role == 'student' else (request.referrer or url_for('admin_dashboard'))
+    is_ajax = (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in (request.headers.get('Accept') or '')
+    )
 
     if request.form.get('action') == 'remove':
         users_collection.update_one({'_id': ObjectId(user_id)}, {'$unset': {'profile_photo_id': ''}})
         if role == 'student':
             students_collection.update_one({'user_id': ObjectId(user_id)}, {'$unset': {'profile_photo_id': ''}})
         session['profile_photo_id'] = ''
+        if is_ajax:
+            return jsonify({'success': True, 'message': 'Profile photo removed.', 'photo_id': '', 'photo_url': ''}), 200
         flash("Profile photo removed.", "info")
         return redirect(redirect_target)
 
     photo_file = request.files.get('profile_photo') or request.files.get('avatar')
-    if not photo_file or photo_file.filename == '':
-        flash("Please choose a JPG, PNG, or WEBP photo to upload.", "error")
+    if not photo_file or not photo_file.filename:
+        err_msg = "Please choose a JPG, PNG, or WEBP photo to upload (Max 3MB)."
+        if is_ajax:
+            return jsonify({'success': False, 'error': err_msg, 'max_size_mb': 3}), 400
+        flash(err_msg, "error")
         return redirect(redirect_target)
 
     ok, res_result = validate_and_store_avatar(photo_file, user_id)
     if not ok:
+        if is_ajax:
+            return jsonify({'success': False, 'error': res_result, 'max_size_mb': 3}), 400
         flash(res_result, "error")
         return redirect(redirect_target)
 
@@ -4387,6 +4411,13 @@ def upload_profile_photo():
             {'$set': {'profile_photo_id': res_result, 'profile_updated_at': datetime.datetime.now()}}
         )
     session['profile_photo_id'] = str(res_result)
+    if is_ajax:
+        return jsonify({
+            'success': True,
+            'message': 'Profile picture updated successfully!',
+            'photo_id': str(res_result),
+            'photo_url': url_for('file_serving.view_file_inline', file_id=res_result),
+        }), 200
     flash("Profile picture updated successfully!", "success")
     return redirect(redirect_target)
 

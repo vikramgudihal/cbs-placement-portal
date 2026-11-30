@@ -133,26 +133,34 @@
       </div>
 
       <!-- Profile Picture Upload (Optional Original Photo) -->
-      <div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; background: var(--bg); padding: 1rem 1.15rem; border-radius: 14px; border: 1.5px solid var(--border); margin-bottom: 1rem;">
+      <div class="onboarding-photo-card">
         {% set init_photo_id = (student.profile_photo_id if student else None) or current_user_photo_id %}
-        <div id="onboardingAvatarPreviewBox" style="width: 64px; height: 64px; border-radius: 16px; background: linear-gradient(135deg, #4f46e5, #06b6d4); color: white; font-size: 1.55rem; font-weight: 800; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; border: 2px solid var(--border);">
-          {% if init_photo_id %}
-          <img id="onboardingAvatarImg" src="{{ url_for('file_serving.view_file_inline', file_id=init_photo_id) }}" alt="Profile Photo" style="width: 100%; height: 100%; object-fit: cover; display: block;">
-          {% else %}
-          <span id="onboardingAvatarLetter">{{ (student.name or 'S')[0]|upper }}</span>
-          <img id="onboardingAvatarImg" src="" alt="Preview" style="width: 100%; height: 100%; object-fit: cover; display: none;">
-          {% endif %}
+        <div class="onboarding-photo-main">
+          <label for="onboardingPhotoInput" id="onboardingAvatarPreviewBox" onclick="try{document.getElementById('onboardingPhotoInput').value='';}catch(e){}" title="Tap to upload or change your profile photo (Max 3MB)" style="width: 68px; height: 68px; border-radius: 16px; background: linear-gradient(135deg, #4f46e5, #06b6d4); color: white; font-size: 1.55rem; font-weight: 800; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; border: 2px solid var(--border); position: relative; cursor: pointer; margin: 0;">
+            <span id="onboardingAvatarLetter" style="display: {{ 'none' if init_photo_id else 'inline' }};">{{ (student.name or 'S')[0]|upper }}</span>
+            <img id="onboardingAvatarImg" src="{{ url_for('file_serving.view_file_inline', file_id=init_photo_id) if init_photo_id else '' }}" alt="Profile Photo" data-saved-src="{{ url_for('file_serving.view_file_inline', file_id=init_photo_id) if init_photo_id else '' }}" style="width: 100%; height: 100%; object-fit: cover; display: {{ 'block' if init_photo_id else 'none' }};">
+            <span id="onboardingPhotoSpinner" style="display: none; position: absolute; inset: 0; background: rgba(15, 23, 42, 0.62); color: #ffffff; align-items: center; justify-content: center; font-size: 1.35rem;">
+              <i class="ph-bold ph-spinner ph-spin"></i>
+            </span>
+          </label>
+          <div style="flex: 1 1 200px; min-width: 0;">
+            <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+              <span style="font-weight: 800; font-size: 0.94rem; color: var(--text-main);">Original Profile Photo</span>
+              <span class="photo-limit-badge"><i class="ph-bold ph-image"></i> Optional &middot; Max 3MB (JPG, PNG, WEBP)</span>
+            </div>
+            <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.2rem; line-height: 1.4;">Displays on your student dashboard, profile card, and placement coordinator view. Saves instantly so you can continue right away.</div>
+          </div>
         </div>
-        <div style="flex: 1 1 210px; min-width: 0;">
-          <div style="font-weight: 800; font-size: 0.92rem; color: var(--text-main);">Original Profile Photo <span style="font-weight: 600; font-size: 0.78rem; color: var(--text-muted);">(Optional, JPG/PNG/WEBP up to 3MB)</span></div>
-          <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.15rem;">Displays on your student dashboard, profile card, and placement coordinator view.</div>
-        </div>
-        <div style="display: flex; align-items: center; gap: 0.5rem;">
-          <button type="button" onclick="document.getElementById('onboardingPhotoInput').click()" class="btn btn-secondary btn-sm" style="cursor: pointer; border-radius: 10px; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem;">
-            <i class="ph-bold ph-camera"></i>
+        <div class="onboarding-photo-action" style="position: relative;">
+          <label for="onboardingPhotoInput" id="onboardingPhotoBtn" onclick="try{document.getElementById('onboardingPhotoInput').value='';}catch(e){}" class="btn btn-secondary btn-sm onboarding-photo-btn">
+            <i id="onboardingPhotoBtnIcon" class="ph-bold ph-camera"></i>
             <span id="onboardingPhotoBtnLabel">{{ 'Change Photo' if init_photo_id else 'Upload Photo' }}</span>
-          </button>
-          <input type="file" id="onboardingPhotoInput" name="profile_photo" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="display: none;" onchange="if(this.files && this.files[0]){ var img = document.getElementById('onboardingAvatarImg'); var ltr = document.getElementById('onboardingAvatarLetter'); if(img){ img.src = URL.createObjectURL(this.files[0]); img.style.display = 'block'; } if(ltr){ ltr.style.display = 'none'; } var lbl = document.getElementById('onboardingPhotoBtnLabel'); if(lbl){ lbl.textContent = 'Photo Selected'; } }">
+          </label>
+          <input type="file" id="onboardingPhotoInput" name="profile_photo" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" class="sr-file-input" onchange="handleOnboardingPhotoUpload(this)">
+        </div>
+        <div id="onboardingPhotoFeedback" class="onboarding-photo-feedback {{ 'is-success' if init_photo_id else '' }}" style="display: {{ 'flex' if init_photo_id else 'none' }};">
+          <i class="ph-bold {{ 'ph-check-circle' if init_photo_id else 'ph-info' }}" id="onboardingPhotoFeedbackIcon"></i>
+          <span id="onboardingPhotoFeedbackText">{{ 'Profile photo saved and ready.' if init_photo_id else '' }}</span>
         </div>
       </div>
 
@@ -691,6 +699,108 @@
   gap: 0.75rem;
 }
 
+.onboarding-photo-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem 1rem;
+  background: var(--bg);
+  padding: 1rem 1.15rem;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  margin-bottom: 1.1rem;
+}
+
+.onboarding-photo-main {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.onboarding-photo-action {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.onboarding-photo-btn {
+  cursor: pointer;
+  border-radius: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  padding: 0.5rem 0.95rem;
+  touch-action: manipulation;
+  margin: 0;
+  user-select: none;
+}
+
+.onboarding-photo-btn.is-uploading {
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+.sr-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.photo-limit-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 0.14rem 0.5rem;
+  border-radius: 9999px;
+}
+
+.onboarding-photo-feedback {
+  width: 100%;
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.52rem 0.78rem;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.onboarding-photo-feedback.is-loading {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+}
+
+.onboarding-photo-feedback.is-success {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+.onboarding-photo-feedback.is-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+}
+
 @media (max-width: 768px) {
   .grid-2-col, .grid-4-col {
     grid-template-columns: 1fr !important;
@@ -710,6 +820,19 @@
   .wizard-step-section {
     padding: 1.15rem 0.95rem !important;
   }
+  .onboarding-photo-card {
+    padding: 0.9rem !important;
+  }
+  .onboarding-photo-main {
+    flex: 1 1 100%;
+  }
+  .onboarding-photo-action {
+    width: 100%;
+  }
+  .onboarding-photo-btn {
+    width: 100%;
+    min-height: 44px;
+  }
   .wizard-step-actions {
     flex-direction: column-reverse !important;
     align-items: stretch !important;
@@ -722,8 +845,31 @@
 }
 </style>
 
+<script src="{{ url_for('static', filename='js/photo-upload.js') }}?v={{ asset_version }}"></script>
 <script>
 let currentActiveStep = 1;
+
+function handleOnboardingPhotoUpload(input) {
+  if (!window.CbsPhotoUploader) return;
+  window.CbsPhotoUploader.bindUploadWidget(input, {
+    uploadUrl: "{{ url_for('upload_profile_photo') }}",
+    imgId: 'onboardingAvatarImg',
+    letterId: 'onboardingAvatarLetter',
+    spinnerId: 'onboardingPhotoSpinner',
+    btnId: 'onboardingPhotoBtn',
+    btnIconId: 'onboardingPhotoBtnIcon',
+    btnLabelId: 'onboardingPhotoBtnLabel',
+    loadingText: 'Optimizing & uploading photo... You can fill details or continue.',
+    successPrefix: 'Photo saved',
+    successSuffix: '! Ready for next step.',
+    statusIds: {
+      boxId: 'onboardingPhotoFeedback',
+      iconId: 'onboardingPhotoFeedbackIcon',
+      textId: 'onboardingPhotoFeedbackText',
+      baseClass: 'onboarding-photo-feedback'
+    }
+  });
+}
 
 function openResumePicker(inputId) {
   const input = document.getElementById(inputId);

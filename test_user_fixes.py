@@ -822,5 +822,101 @@ class TestUserFixes(unittest.TestCase):
             app_mod.app.config['TESTING'] = prev_testing
             app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
 
+    def test_onboarding_and_profile_fast_photo_upload(self):
+        """Verify fast AJAX photo upload during 1st-time onboarding & profile with 3MB limit on mobile and desktop"""
+        import io
+        from unittest.mock import patch, MagicMock
+        import app as app_mod
+        from bson import ObjectId
+
+        # 1. Template & static JS contract check (mobile label binding, max size badge, loading spinner, no display:none input)
+        with open('templates/student/complete_profile.html', encoding='utf-8') as f:
+            cp_html = f.read()
+        self.assertIn('for="onboardingPhotoInput"', cp_html)
+        self.assertIn('class="sr-file-input"', cp_html)
+        self.assertIn('Max 3MB', cp_html)
+        self.assertIn('handleOnboardingPhotoUpload', cp_html)
+        self.assertIn('onboardingPhotoSpinner', cp_html)
+        self.assertIn('onboardingPhotoFeedback', cp_html)
+        self.assertIn('photo-upload.js', cp_html)
+
+        with open('templates/student/profile.html', encoding='utf-8') as f:
+            prof_html = f.read()
+        self.assertIn('for="profilePhotoInput"', prof_html)
+        self.assertIn('Photo (Max 3MB)', prof_html)
+        self.assertIn('handleProfilePhotoUpload', prof_html)
+        self.assertIn('profilePhotoSpinner', prof_html)
+        self.assertIn('profilePhotoStatusBar', prof_html)
+        self.assertIn('photo-upload.js', prof_html)
+
+        with open('static/js/photo-upload.js', encoding='utf-8') as f:
+            js_src = f.read()
+        self.assertIn('3 * 1024 * 1024', js_src)
+        self.assertIn('CbsPhotoUploader', js_src)
+        self.assertIn('bindUploadWidget', js_src)
+        self.assertIn('compressImageIfNeeded', js_src)
+
+        # 2. Backend /profile/upload-photo JSON endpoint behavior during 1st-time onboarding
+        prev_testing = app_mod.app.config.get('TESTING')
+        prev_csrf = app_mod.app.config.get('WTF_CSRF_ENABLED')
+        app_mod.app.config['TESTING'] = True
+        app_mod.app.config['WTF_CSRF_ENABLED'] = False
+        fake_oid = ObjectId()
+        user_oid = ObjectId()
+        try:
+            mock_fs = MagicMock()
+            mock_fs.find.return_value = []
+            mock_fs.put.return_value = fake_oid
+            with patch.object(app_mod, 'get_fs', return_value=mock_fs), \
+                 patch.object(app_mod, 'users_collection') as mock_users, \
+                 patch.object(app_mod, 'students_collection') as mock_students:
+                mock_users.find_one.return_value = {
+                    '_id': user_oid,
+                    'role': 'student',
+                    'is_approved': True,
+                    'is_active': True,
+                    'profile_completed': False,
+                }
+                client = app_mod.app.test_client()
+                with client.session_transaction() as sess:
+                    sess['user_id'] = str(user_oid)
+                    sess['role'] = 'student'
+                    sess['name'] = 'Onboarding Student'
+                    sess['profile_completed'] = False
+
+                # Valid PNG upload via AJAX JSON
+                png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00"
+                ok_res = client.post(
+                    '/profile/upload-photo',
+                    data={'profile_photo': (io.BytesIO(png_bytes), 'selfie.png')},
+                    content_type='multipart/form-data',
+                    headers={'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
+                )
+                self.assertEqual(ok_res.status_code, 200)
+                ok_json = ok_res.get_json()
+                self.assertTrue(ok_json['success'])
+                self.assertEqual(ok_json['photo_id'], str(fake_oid))
+                self.assertIn(str(fake_oid), ok_json['photo_url'])
+                mock_users.update_one.assert_called_once()
+                mock_students.update_one.assert_called_once()
+
+                # Oversized > 3MB upload returns 400 JSON cleanly
+                oversized_bytes = b"\xff\xd8\xff\xe0" + (b"0" * (3 * 1024 * 1024 + 512))
+                big_res = client.post(
+                    '/profile/upload-photo',
+                    data={'profile_photo': (io.BytesIO(oversized_bytes), 'huge_camera.jpg')},
+                    content_type='multipart/form-data',
+                    headers={'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
+                )
+                self.assertEqual(big_res.status_code, 400)
+                big_json = big_res.get_json()
+                self.assertFalse(big_json['success'])
+                self.assertEqual(big_json.get('max_size_mb'), 3)
+                self.assertIn('3', big_json.get('error', ''))
+            print("[PASS] 1st-time onboarding & profile fast photo upload (JSON + 3MB limit + mobile/desktop UI) verified.")
+        finally:
+            app_mod.app.config['TESTING'] = prev_testing
+            app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
+
 if __name__ == '__main__':
     unittest.main()
