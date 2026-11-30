@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1538" />
+    <title>CBS 3i-cell · Opening Portal</title>
+    <link rel="icon" type="image/png" href="/static/images/logo-192.png?v=20261130" />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        height: 100%;
+        width: 100%;
+        overflow: hidden;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        background: #0b1538;
+        color: #ffffff;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .pwa-launch-shell {
+        position: relative;
+        min-height: 100dvh;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 2rem 1.5rem;
+        background: radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.16) 0%, transparent 45%),
+          radial-gradient(circle at 80% 80%, rgba(99, 102, 241, 0.24) 0%, transparent 50%),
+          linear-gradient(155deg, #09112c 0%, #172554 48%, #1e3a8a 100%);
+        text-align: center;
+      }
+
+      .launch-crest-stage {
+        position: relative;
+        width: 120px;
+        height: 120px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 1.75rem;
+      }
+
+      .launch-orbit-outer {
+        position: absolute;
+        inset: -8px;
+        border-radius: 50%;
+        border: 2px dashed rgba(96, 165, 250, 0.45);
+        animation: cbsOrbit 9s linear infinite;
+      }
+
+      .launch-pulse-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 34px;
+        border: 2px solid rgba(56, 189, 248, 0.45);
+        animation: cbsPulse 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      }
+
+      .launch-medallion {
+        position: relative;
+        z-index: 2;
+        width: 98px;
+        height: 98px;
+        border-radius: 26px;
+        background: linear-gradient(160deg, #ffffff 0%, #eff6ff 100%);
+        border: 2px solid rgba(191, 219, 254, 0.9);
+        box-shadow: 0 20px 44px -8px rgba(4, 9, 28, 0.65), 0 0 28px rgba(56, 189, 248, 0.28);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 10px;
+      }
+
+      .launch-medallion img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+      }
+
+      .launch-brand-title {
+        font-size: 1.65rem;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        color: #ffffff;
+        margin-bottom: 0.35rem;
+      }
+
+      .launch-brand-title span {
+        background: linear-gradient(90deg, #60a5fa, #38bdf8, #a5b4fc);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+
+      .launch-brand-sub {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #cbd5e1;
+        letter-spacing: 0.02em;
+        margin-bottom: 2rem;
+      }
+
+      .launch-loader-card {
+        width: 100%;
+        max-width: 290px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border-radius: 16px;
+        padding: 1.05rem 1.15rem;
+      }
+
+      .launch-track {
+        position: relative;
+        width: 100%;
+        height: 5px;
+        background: rgba(255, 255, 255, 0.14);
+        border-radius: 9999px;
+        overflow: hidden;
+        margin-bottom: 0.75rem;
+      }
+
+      .launch-bar {
+        position: absolute;
+        top: 0;
+        left: 0;
+        height: 100%;
+        width: 42%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, #38bdf8, #6366f1, #10b981);
+        animation: cbsSlide 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+
+      .launch-status-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.45rem;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: #e2e8f0;
+        min-height: 20px;
+      }
+
+      .launch-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #10b981;
+        box-shadow: 0 0 8px #10b981;
+        flex-shrink: 0;
+      }
+
+      .launch-retry-box {
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.65rem;
+        margin-top: 1.25rem;
+      }
+
+      .launch-retry-btn {
+        background: linear-gradient(135deg, #2563eb, #4f46e5);
+        color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 10px;
+        padding: 0.55rem 1.25rem;
+        font-size: 0.84rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .launch-footer {
+        position: absolute;
+        bottom: max(1.25rem, env(safe-area-inset-bottom));
+        left: 0;
+        right: 0;
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: rgba(203, 213, 225, 0.78);
+        letter-spacing: 0.03em;
+      }
+
+      @keyframes cbsOrbit {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @keyframes cbsPulse {
+        0% {
+          transform: scale(0.96);
+          opacity: 0.8;
+        }
+        85%,
+        100% {
+          transform: scale(1.24);
+          opacity: 0;
+        }
+      }
+
+      @keyframes cbsSlide {
+        0% {
+          left: -42%;
+          width: 42%;
+        }
+        50% {
+          left: 32%;
+          width: 56%;
+        }
+        100% {
+          left: 104%;
+          width: 36%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="pwa-launch-shell">
+      <div class="launch-crest-stage">
+        <div class="launch-orbit-outer"></div>
+        <div class="launch-pulse-ring"></div>
+        <div class="launch-medallion">
+          <img
+            src="/static/images/logo_crest.png?v={{ asset_version }}"
+            alt="CBS 3i-cell Crest"
+            onerror="this.src='/static/images/logo1.png'"
+          />
+        </div>
+      </div>
+
+      <h1 class="launch-brand-title">CBS <span>3i-cell</span></h1>
+      <p class="launch-brand-sub">Chetan Business School &bull; Placement Hub</p>
+
+      <div class="launch-loader-card">
+        <div class="launch-track">
+          <div class="launch-bar"></div>
+        </div>
+        <div class="launch-status-row">
+          <span class="launch-dot"></span>
+          <span id="launchStatus">Opening placement portal...</span>
+        </div>
+      </div>
+
+      <div id="launchRetryBox" class="launch-retry-box">
+        <span style="font-size: 0.78rem; color: #cbd5e1;">Server is taking a moment to respond.</span>
+        <button type="button" class="launch-retry-btn" onclick="window.location.replace('/?pwa=1')">
+          Tap to Retry Now
+        </button>
+      </div>
+
+      <footer class="launch-footer">Industry-Institute Interface &bull; 256-Bit Secured</footer>
+    </main>
+
+    <script>
+      (function () {
+        if (navigator.onLine === false) {
+          var st = document.getElementById('launchStatus');
+          if (st) st.textContent = 'Offline mode detected. Opening offline page...';
+          setTimeout(function () {
+            window.location.replace('/offline');
+          }, 400);
+          return;
+        }
+
+        // Trigger navigation after first paint frame so animated splash appears instantly
+        setTimeout(function () {
+          window.location.replace('/?pwa=1');
+        }, 90);
+
+        var messages = [
+          'Opening placement portal...',
+          'Connecting securely with CBS 3i-cell...',
+          'Restoring session & live drives...',
+          'Preparing your dashboard...'
+        ];
+        var idx = 0;
+        setInterval(function () {
+          idx = Math.min(idx + 1, messages.length - 1);
+          var el = document.getElementById('launchStatus');
+          if (el) el.textContent = messages[idx];
+        }, 1100);
+
+        setTimeout(function () {
+          var retry = document.getElementById('launchRetryBox');
+          if (retry) retry.style.display = 'flex';
+        }, 12000);
+      })();
+    </script>
+  </body>
+</html>

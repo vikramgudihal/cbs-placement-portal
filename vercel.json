@@ -20,6 +20,13 @@
             }
         },
         {
+            "src": "/static/manifest\\.json",
+            "dest": "/static/manifest.json",
+            "headers": {
+                "Cache-Control": "no-cache, max-age=0, must-revalidate"
+            }
+        },
+        {
             "src": "/static/(.*)",
             "dest": "/static/$1",
             "headers": {

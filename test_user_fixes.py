@@ -699,5 +699,58 @@ class TestUserFixes(unittest.TestCase):
         self.assertIn(b'Super Admin', sa_pipe.data)
         print("[PASS] Pipeline responsive layout, newest-first date/time sorting, medium exit CTA, and role controls verified.")
 
+    def test_pwa_icons_instant_launch_and_buffering_loader(self):
+        """Verify high-contrast PWA icons, instant cached /pwa-launch route, SW stale-while-revalidate, and buffering UI."""
+        import json
+        from PIL import Image
+        import app as app_mod
+
+        # 1. Manifest configuration & icons exist cleanly
+        with open('static/manifest.json', encoding='utf-8') as mf:
+            manifest = json.load(mf)
+        self.assertEqual(manifest.get('start_url'), '/pwa-launch')
+        self.assertEqual(manifest.get('background_color'), '#0b1538')
+        purposes = {ic.get('purpose') for ic in manifest.get('icons', [])}
+        self.assertIn('any', purposes)
+        self.assertIn('maskable', purposes)
+
+        for fname, expected_size in [
+            ('static/images/logo-192.png', (192, 192)),
+            ('static/images/logo-512.png', (512, 512)),
+            ('static/images/logo-maskable-512.png', (512, 512)),
+            ('static/images/apple-touch-icon.png', (180, 180)),
+            ('static/images/logo_crest.png', (256, 256)),
+        ]:
+            self.assertTrue(os.path.exists(fname), f"Missing generated PWA asset {fname}")
+            with Image.open(fname) as im:
+                self.assertEqual(im.size, expected_size)
+
+        # 2. Instant /pwa-launch route + template + Service Worker cache-first rule
+        client = app_mod.app.test_client()
+        r_launch = client.get('/pwa-launch')
+        self.assertEqual(r_launch.status_code, 200)
+        self.assertIn(b'CBS', r_launch.data)
+        self.assertIn(b'logo_crest.png', r_launch.data)
+        self.assertIn(b'launch-track', r_launch.data)
+
+        with open('static/js/sw.js', encoding='utf-8') as swf:
+            sw = swf.read()
+        self.assertIn('/pwa-launch', sw)
+        self.assertIn('/static/images/logo_crest.png', sw)
+        self.assertIn('cbs-3icell-v8', sw)
+
+        # 3. manifest.json served no-cache + base.html buffering overlay & pageshow cleanup
+        r_man = client.get('/static/manifest.json')
+        self.assertEqual(r_man.status_code, 200)
+        self.assertIn('no-cache', r_man.headers.get('Cache-Control', ''))
+
+        with open('templates/base.html', encoding='utf-8') as bf:
+            bhtml = bf.read()
+        self.assertIn('globalNavLoader', bhtml)
+        self.assertIn('apple-touch-icon.png', bhtml)
+        self.assertIn('pageshow', bhtml)
+        self.assertNotIn("data:image/svg+xml", bhtml)
+        print("[PASS] PWA icons, /pwa-launch instant opening splash, SW caching, and buffering loader verified.")
+
 if __name__ == '__main__':
     unittest.main()

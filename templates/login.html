@@ -825,7 +825,7 @@
   <div class="auth-loading-card">
     <div class="loading-crest-pulse">
       <div class="pulse-orbit-ring"></div>
-      <img src="{{ url_for('static', filename='images/logo1_cropped.png') }}" alt="CBS Crest" class="loading-crest-img" onerror="this.src='{{ url_for('static', filename='images/logo1.png') }}'"/>
+      <img src="{{ url_for('static', filename='images/logo_crest.png') }}?v={{ asset_version }}" alt="CBS Crest" class="loading-crest-img" onerror="this.src='{{ url_for('static', filename='images/logo1.png') }}'"/>
     </div>
     <h3 class="loading-title">Authenticating Session</h3>
     <div class="loading-progress-track">
@@ -1046,6 +1046,22 @@
   const btnAuth = document.getElementById('btnAuthSubmit');
   const overlay = document.getElementById('authLoadingOverlay');
   const statusTxt = document.getElementById('loadingStatusText');
+  let loginStageTimer = null;
+
+  // Reset login overlay if user returns via browser back button (bfcache)
+  window.addEventListener('pageshow', function () {
+    if (loginStageTimer) {
+      clearInterval(loginStageTimer);
+      loginStageTimer = null;
+    }
+    if (overlay) overlay.classList.remove('active');
+    if (btnAuth) {
+      btnAuth.disabled = false;
+      btnAuth.style.opacity = '';
+      btnAuth.style.pointerEvents = '';
+      btnAuth.innerHTML = '<span class="btn-text">Sign In to Portal</span> <i class="ph-bold ph-arrow-right"></i>';
+    }
+  });
 
   if (loginForm) {
     loginForm.addEventListener('submit', function(e) {
@@ -1067,7 +1083,8 @@
           "Opening placement command console..."
         ];
         let idx = 0;
-        setInterval(() => {
+        if (loginStageTimer) clearInterval(loginStageTimer);
+        loginStageTimer = setInterval(() => {
           idx = (idx + 1) % stages.length;
           if (statusTxt) statusTxt.textContent = stages[idx];
         }, 800);

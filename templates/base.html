@@ -6,20 +6,31 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#6366f1" />
+    <meta name="theme-color" content="#1e3a8a" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta
       name="apple-mobile-web-app-status-bar-style"
       content="black-translucent"
     />
-    <meta name="apple-mobile-web-app-title" content="3i-cell" />
+    <meta name="apple-mobile-web-app-title" content="CBS 3i-cell" />
     <link
       rel="manifest"
-      href="{{ url_for('static', filename='manifest.json') }}"
+      href="{{ url_for('static', filename='manifest.json') }}?v={{ asset_version }}"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="192x192"
+      href="{{ url_for('static', filename='images/logo-192.png') }}?v={{ asset_version }}"
+    />
+    <link
+      rel="shortcut icon"
+      href="{{ url_for('static', filename='favicon.ico') }}?v={{ asset_version }}"
     />
     <link
       rel="apple-touch-icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect fill='%236366f1' width='192' height='192'/><text x='50%' y='50%' font-size='80' fill='white' text-anchor='middle' dominant-baseline='middle' font-weight='bold'>PC</text></svg>"
+      sizes="180x180"
+      href="{{ url_for('static', filename='images/apple-touch-icon.png') }}?v={{ asset_version }}"
     />
     <title>{% block title %}CBS 3i-cell{% endblock %}</title>
 
@@ -105,12 +116,79 @@
       @keyframes spinGlobalBtn {
         to { transform: rotate(360deg); }
       }
+
+      /* Sleek PWA / Mobile Page-Transition Buffering Indicator (Activates only on slow >350ms loads) */
+      .global-nav-loader {
+        position: fixed;
+        inset: 0;
+        background: rgba(11, 21, 56, 0.28);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+        z-index: 99998;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 1.25rem;
+      }
+      .global-nav-loader.active {
+        display: flex;
+        animation: fadeInLoader 0.18s ease forwards;
+      }
+      .global-nav-loader-pill {
+        background: #ffffff;
+        color: #0f172a;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 18px;
+        padding: 1rem 1.35rem;
+        display: flex;
+        align-items: center;
+        gap: 0.85rem;
+        box-shadow: 0 20px 44px -10px rgba(15, 23, 42, 0.28);
+        max-width: 90vw;
+      }
+      .global-nav-loader-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #0b1538, #1e3a8a);
+        padding: 4px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .global-nav-loader-icon img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: #ffffff;
+        border-radius: 7px;
+        padding: 2px;
+      }
+      @keyframes fadeInLoader {
+        from { opacity: 0; transform: scale(0.96); }
+        to { opacity: 1; transform: scale(1); }
+      }
     </style>
   </head>
 
   <body>
     <!-- ── GLOBAL LIGHTNING TOP PROGRESS BAR (Instant click feedback) ── -->
     <div id="globalTopProgressBar" class="global-top-progress-bar"></div>
+    <div id="globalNavLoader" class="global-nav-loader" aria-live="polite">
+      <div class="global-nav-loader-pill">
+        <div class="global-nav-loader-icon">
+          <img src="{{ url_for('static', filename='images/logo_crest.png') }}?v={{ asset_version }}" alt="CBS" onerror="this.src='{{ url_for('static', filename='images/logo1.png') }}'">
+        </div>
+        <div style="text-align: left;">
+          <div style="font-size: 0.88rem; font-weight: 800; color: #0f172a; line-height: 1.2;">Loading CBS 3i-cell</div>
+          <div style="font-size: 0.74rem; font-weight: 600; color: #64748b; display: flex; align-items: center; gap: 0.35rem; margin-top: 2px;">
+            <span class="btn-spinner" style="border-color: rgba(37,99,235,0.22); border-top-color: #2563eb; margin-right: 2px;"></span>
+            <span>Preparing workspace...</span>
+          </div>
+        </div>
+      </div>
+    </div>
 
     {% set is_auth_page = request.endpoint in ['login', 'signup', 'login_post', 'signup_post', 'forgot_password', 'reset_password'] %}
     {% set is_logged_in = session.get('user_id') %}
@@ -126,10 +204,10 @@
     <nav class="auth-navbar-bar" style="display:flex; justify-content:space-between; align-items:center; padding:0 1.5rem;">
       <a href="/" style="display:flex; align-items:center; gap:0.6rem; text-decoration:none; white-space:nowrap; flex-shrink:0;">
         <img
-          src="{{ url_for('static', filename='images/logo1.png') }}"
+          src="{{ url_for('static', filename='images/logo_crest.png') }}?v={{ asset_version }}"
           alt="Logo"
-          style="height:34px; border-radius:6px; flex-shrink:0;"
-          onerror="this.style.display='none'"
+          style="height:34px; width:34px; object-fit:contain; border-radius:8px; flex-shrink:0;"
+          onerror="this.src='{{ url_for('static', filename='images/logo1.png') }}'"
         />
         <span class="auth-brand-title" style="font-size:1.15rem; font-weight:800; color:var(--text-main); white-space:nowrap;">
           CBS <span style="background:var(--grad-primary); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;">3i-cell</span>
@@ -155,9 +233,10 @@
       <!-- Logo -->
       <div class="sidebar-logo">
         <img
-          src="{{ url_for('static', filename='images/logo1.png') }}"
+          src="{{ url_for('static', filename='images/logo_crest.png') }}?v={{ asset_version }}"
           alt="CBS 3i-cell Logo"
-          onerror="this.style.display='none'"
+          style="object-fit:contain; border-radius:8px;"
+          onerror="this.src='{{ url_for('static', filename='images/logo1.png') }}'"
         />
         <div class="sidebar-logo-text">
           <span class="sidebar-logo-main">CBS <span class="highlight">3i-cell</span></span>
@@ -383,7 +462,7 @@
 
         <!-- Mobile Header Brand -->
         <a href="/" class="topbar-mobile-brand mobile-only">
-          <img src="{{ url_for('static', filename='images/logo1.png') }}" alt="CBS Logo" onerror="this.style.display='none'">
+          <img src="{{ url_for('static', filename='images/logo_crest.png') }}?v={{ asset_version }}" alt="CBS Logo" style="object-fit:contain; border-radius:7px;" onerror="this.src='{{ url_for('static', filename='images/logo1.png') }}'">
           <span class="topbar-brand-text">CBS <span class="topbar-brand-accent">3i-cell</span></span>
         </a>
 
@@ -720,7 +799,7 @@
             try {
               new Notification('CBS Placement Cell', {
                 body: `You have ${currentUnreadCount} new placement notification(s) while you were away.`,
-                icon: '{{ url_for("static", filename="images/logo1.png") }}'
+                icon: '{{ url_for("static", filename="images/logo-192.png") }}'
               });
             } catch (ne) {}
           }
@@ -778,22 +857,37 @@
     <script>
       (function() {
         const bar = document.getElementById('globalTopProgressBar');
+        const navLoader = document.getElementById('globalNavLoader');
         let progressTimer = null;
+        let navBufferTimer = null;
 
-        function startProgress() {
-          if (!bar) return;
-          bar.classList.add('active');
-          bar.style.width = '35%';
-          if (progressTimer) clearTimeout(progressTimer);
-          progressTimer = setTimeout(() => {
-            bar.style.width = '70%';
+        function startProgress(showBufferingOverlay) {
+          if (bar) {
+            bar.classList.add('active');
+            bar.style.width = '35%';
+            if (progressTimer) clearTimeout(progressTimer);
             progressTimer = setTimeout(() => {
-              bar.style.width = '90%';
+              bar.style.width = '72%';
+              progressTimer = setTimeout(() => {
+                bar.style.width = '92%';
+              }, 350);
+            }, 120);
+          }
+          // Show crisp buffering overlay if server takes >350ms (unless dedicated login overlay is active)
+          if (showBufferingOverlay && navLoader && !document.getElementById('authLoadingOverlay')) {
+            if (navBufferTimer) clearTimeout(navBufferTimer);
+            navBufferTimer = setTimeout(() => {
+              navLoader.classList.add('active');
             }, 350);
-          }, 120);
+          }
         }
 
         function completeProgress() {
+          if (navBufferTimer) {
+            clearTimeout(navBufferTimer);
+            navBufferTimer = null;
+          }
+          if (navLoader) navLoader.classList.remove('active');
           if (!bar) return;
           bar.style.width = '100%';
           setTimeout(() => {
@@ -804,12 +898,13 @@
 
         // 1. Instant click response on all internal navigation links
         document.addEventListener('click', function(e) {
+          if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
           const link = e.target.closest('a[href]');
           if (link && link.href && !link.target && !link.hasAttribute('download')) {
             try {
               const url = new URL(link.href, window.location.origin);
-              if (url.origin === window.location.origin && !url.hash.startsWith('#')) {
-                startProgress();
+              if (url.origin === window.location.origin && !url.hash.startsWith('#') && !link.getAttribute('href').startsWith('#')) {
+                startProgress(true);
               }
             } catch(err) {}
           }
@@ -819,10 +914,11 @@
         document.addEventListener('submit', function(e) {
           const form = e.target;
           if (form.checkValidity && !form.checkValidity()) return;
-          startProgress();
+          startProgress(true);
 
           const btn = form.querySelector('button[type="submit"], input[type="submit"]');
           if (btn && !btn.disabled) {
+            if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
             btn.style.opacity = '0.82';
             btn.style.pointerEvents = 'none';
             if (!btn.innerHTML.includes('ph-spinner') && !btn.innerHTML.includes('btn-spinner')) {
@@ -832,6 +928,15 @@
         });
 
         window.addEventListener('load', completeProgress);
+        window.addEventListener('pageshow', function() {
+          completeProgress();
+          document.querySelectorAll('button[data-orig-html], input[data-orig-html]').forEach(btn => {
+            btn.innerHTML = btn.dataset.origHtml;
+            btn.disabled = false;
+            btn.style.opacity = '';
+            btn.style.pointerEvents = '';
+          });
+        });
       })();
     </script>
 

@@ -117,7 +117,7 @@ app.config.update(
 @app.after_request
 def add_performance_headers(response):
     if request.path.startswith('/static/'):
-        if request.path.endswith('sw.js'):
+        if request.path.endswith('sw.js') or request.path.endswith('manifest.json'):
             response.headers['Cache-Control'] = 'no-cache, max-age=0, must-revalidate'
         else:
             response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
@@ -611,6 +611,7 @@ def enforce_mandatory_student_onboarding():
             'complete_profile',
             'api_parse_resume',
             'upload_profile_photo',
+            'pwa_launch',
             'logout',
             'static',
             'file_serving.serve_file',
@@ -1350,6 +1351,12 @@ def reject_password_request(req_id):
     )
     flash("Request rejected", "info")
     return redirect(url_for('view_password_requests'))
+
+@app.route('/pwa-launch')
+def pwa_launch():
+    resp = make_response(render_template('pwa_launch.html'))
+    resp.headers['Cache-Control'] = 'public, max-age=300'
+    return resp
 
 @app.route('/offline')
 def offline():
