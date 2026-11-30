@@ -70,15 +70,15 @@ class TestNewSecurityAndFeatures(unittest.TestCase):
 
         # Fail 4 times
         for i in range(4):
-            res = self.client.post('/login', data={'email': email, 'password': 'WrongPassword123'}, follow_redirects=True)
+            res = self.client.post('/login', data={'email': email, 'password': 'WrongPassword123', 'role': 'student'}, follow_redirects=True)
             self.assertIn(b'Invalid email or password', res.data)
 
         # 5th failure -> Lockout triggered
-        res5 = self.client.post('/login', data={'email': email, 'password': 'WrongPassword123'}, follow_redirects=True)
+        res5 = self.client.post('/login', data={'email': email, 'password': 'WrongPassword123', 'role': 'student'}, follow_redirects=True)
         self.assertIn(b'Security Alert: 5 consecutive failed login attempts detected', res5.data)
 
         # 6th attempt (even with right password) must be blocked during the 5-minute window
-        res6 = self.client.post('/login', data={'email': email, 'password': 'CbsStudent#MCA2026$'}, follow_redirects=True)
+        res6 = self.client.post('/login', data={'email': email, 'password': 'CbsStudent#MCA2026$', 'role': 'student'}, follow_redirects=True)
         self.assertIn(b'Security Alert: Account temporarily locked', res6.data)
 
         # Clean up lockout

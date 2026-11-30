@@ -913,7 +913,7 @@
         // 2. Instant 0ms visual submit feedback on all forms (Login, Signup, Filter, Dashboard)
         document.addEventListener('submit', function(e) {
           const form = e.target;
-          if (form.checkValidity && !form.checkValidity()) return;
+          if (e.defaultPrevented || (form.checkValidity && !form.checkValidity())) return;
           startProgress(true);
 
           const btn = form.querySelector('button[type="submit"], input[type="submit"]');

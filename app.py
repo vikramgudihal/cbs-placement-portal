@@ -716,9 +716,18 @@ def login_post():
     raw_identifier = (request.form.get('email') or '').strip()
     email = raw_identifier.lower()
     password = (request.form.get('password') or '').strip()
-    role = request.form.get('role')
+    selected_role = (request.form.get('role') or '').strip().lower()
     now = datetime.datetime.now()
-    
+
+    # STRICT SECURITY GATE 1: Explicit role selection required (never auto-default)
+    if selected_role not in ('student', 'admin'):
+        flash("Please select your role (Student or Admin / Faculty) before logging in.", "error")
+        return redirect(url_for('login'))
+
+    if not email or not password:
+        flash("Email and password are required.", "error")
+        return redirect(url_for('login'))
+
     import re
     # 1. Fast indexed O(1) lookup on normalized email
     user = users_collection.find_one({'email': email})
@@ -726,19 +735,21 @@ def login_post():
         # Fallback to case-insensitive regex only if exact lowercase missed
         user = users_collection.find_one({'email': {'$regex': f'^{re.escape(email)}$', '$options': 'i'}})
     
-    # 2. Support common student/admin aliases if not found directly
+    # 2. Support common role-scoped aliases / student roll number if not found directly
     if not user:
-        if email in ['vikram@cbs.edu', 'vikram.patel@cbs.edu', 'vikram']:
-            user = users_collection.find_one({'email': 'student@cbs.edu'})
-        elif email in ['admin', 'superadmin', 'tpo']:
-            user = users_collection.find_one({'email': 'admin@cbs.edu'})
-        elif email in ['faculty', 'ananya']:
-            user = users_collection.find_one({'email': 'faculty@cbs.edu'})
-        else:
-            # 3. Support login via University Roll Number / Student ID (e.g. 22BCSE101 or P02DR25S126001)
-            st_match = students_collection.find_one({'student_id': {'$regex': f'^{re.escape(raw_identifier)}$', '$options': 'i'}})
-            if st_match and st_match.get('user_id'):
-                user = users_collection.find_one({'_id': st_match['user_id']})
+        if selected_role == 'student':
+            if email in ['vikram@cbs.edu', 'vikram.patel@cbs.edu', 'vikram']:
+                user = users_collection.find_one({'email': 'student@cbs.edu'})
+            else:
+                # Support login via University Roll Number / Student ID (e.g. 22BCSE101 or P02DR25S126001)
+                st_match = students_collection.find_one({'student_id': {'$regex': f'^{re.escape(raw_identifier)}$', '$options': 'i'}})
+                if st_match and st_match.get('user_id'):
+                    user = users_collection.find_one({'_id': st_match['user_id']})
+        elif selected_role == 'admin':
+            if email in ['admin', 'superadmin', 'tpo']:
+                user = users_collection.find_one({'email': 'admin@cbs.edu'})
+            elif email in ['faculty', 'ananya']:
+                user = users_collection.find_one({'email': 'faculty@cbs.edu'})
     
     if not user:
         flash("Invalid email or password", "error")
@@ -752,9 +763,16 @@ def login_post():
         flash(f"Security Alert: Account temporarily locked due to 5 consecutive failed attempts. Please wait {rem_mins} minute(s) before trying again.", "error")
         return redirect(url_for('login'))
 
-    # Verify password; auto-adapt role if credentials match
+    # Verify password strictly BEFORE role-mismatch check to prevent unauthenticated account probing
     if verify_password(user['password'], password):
-        # Reset failed attempts and lockout on successful password verification
+        actual_role = user.get('role')
+        # STRICT SECURITY GATE 2: Block cross-role logins (never auto-adapt role)
+        if actual_role != selected_role:
+            app.logger.warning(f"Blocked cross-role login attempt for {email}: selected={selected_role}, actual={actual_role}")
+            flash("Access Restricted: Selected role does not match your registered account type. Please select the correct role (Student or Admin / Faculty).", "error")
+            return redirect(url_for('login'))
+
+        # Reset failed attempts and lockout only on full credential + role match
         users_collection.update_one(
             {'_id': user['_id']},
             {
@@ -763,7 +781,7 @@ def login_post():
             }
         )
 
-        role = user['role']
+        role = actual_role
         
         # CRITICAL REGISTRATION APPROVAL GATE (Students and Staff must be approved before access)
         if not user.get('is_approved', False):
@@ -775,6 +793,9 @@ def login_post():
                 admin_title = 'Faculty Coordinator' if user.get('admin_level') == 'faculty' else 'Administrator'
                 admin_name = user.get('full_name') or user.get('name', 'Admin')
                 return render_template('login.html', pending_approval=True, pending_email=user['email'], pending_role=admin_title, pending_name=admin_name)
+
+        # Regenerate fresh session state (prevents session fixation)
+        session.clear()
 
         # If student is approved but hasn't completed academic profile
         if user['role'] == 'student' and not user.get('profile_completed'):

@@ -267,6 +267,26 @@
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
   }
 
+  .role-segmented-box.role-required-error {
+    border-color: #ef4444 !important;
+    background: rgba(239, 68, 68, 0.06) !important;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16);
+  }
+
+  .role-error-text {
+    display: none;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #dc2626;
+    margin: -0.95rem 0 1.15rem 0;
+  }
+
+  .role-error-text.visible {
+    display: flex;
+  }
+
   /* Modern Input Rows */
   .modern-input-group {
     margin-bottom: 1.35rem;
@@ -937,18 +957,25 @@
         <!-- Form -->
         <form action="{{ url_for('login_post') }}" method="POST" id="loginForm">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-          <input type="hidden" name="role" id="role-input" value="student"/>
+          <input type="hidden" name="role" id="role-input" value="" autocomplete="off"/>
 
-          <!-- Segmented Role Switcher -->
-          <div class="role-segmented-box">
-            <button type="button" class="role-segment-btn active" data-role="student" id="role-btn-student">
+          <!-- Mandatory Segmented Role Switcher (User must explicitly select Student or Admin) -->
+          <label class="modern-input-label" style="margin-bottom: 0.45rem;">
+            Select Account Role <span style="color: #dc2626;">*</span>
+          </label>
+          <div class="role-segmented-box" id="roleSegmentedBox" role="radiogroup" aria-label="Account Role">
+            <button type="button" class="role-segment-btn" data-role="student" id="role-btn-student" aria-pressed="false">
               <i class="ph-fill ph-student"></i>
               <span>Student</span>
             </button>
-            <button type="button" class="role-segment-btn" data-role="admin" id="role-btn-admin">
+            <button type="button" class="role-segment-btn" data-role="admin" id="role-btn-admin" aria-pressed="false">
               <i class="ph-fill ph-users-three"></i>
               <span>Admin / Faculty</span>
             </button>
+          </div>
+          <div id="roleErrorMsg" class="role-error-text" role="alert">
+            <i class="ph-bold ph-warning-circle"></i>
+            <span>Please select whether you are logging in as Student or Admin / Faculty.</span>
           </div>
 
           <!-- Email Input -->
@@ -1016,15 +1043,29 @@
 </div>
 
 <script>
-  // Segmented Role Switcher
+  // Strict Segmented Role Switcher (Mandatory selection before login)
   const roleInput = document.getElementById('role-input');
   const roleButtons = document.querySelectorAll('.role-segment-btn');
+  const roleBox = document.getElementById('roleSegmentedBox');
+  const roleErr = document.getElementById('roleErrorMsg');
+  const emailField = document.getElementById('email');
 
   roleButtons.forEach(btn => {
     btn.addEventListener('click', () => {
-      roleButtons.forEach(b => b.classList.remove('active'));
+      roleButtons.forEach(b => {
+        b.classList.remove('active');
+        b.setAttribute('aria-pressed', 'false');
+      });
       btn.classList.add('active');
+      btn.setAttribute('aria-pressed', 'true');
       roleInput.value = btn.dataset.role;
+      if (roleBox) roleBox.classList.remove('role-required-error');
+      if (roleErr) roleErr.classList.remove('visible');
+      if (emailField) {
+        emailField.placeholder = btn.dataset.role === 'admin'
+          ? 'admin@cbs.edu or faculty email'
+          : 'fullname.mca@gmail.com or Roll No';
+      }
     });
   });
 
@@ -1048,13 +1089,16 @@
   const statusTxt = document.getElementById('loadingStatusText');
   let loginStageTimer = null;
 
-  // Reset login overlay if user returns via browser back button (bfcache)
+  // Reset login overlay and role sync if user returns via browser back button (bfcache)
   window.addEventListener('pageshow', function () {
     if (loginStageTimer) {
       clearInterval(loginStageTimer);
       loginStageTimer = null;
     }
     if (overlay) overlay.classList.remove('active');
+    if (roleInput && !document.querySelector('.role-segment-btn.active')) {
+      roleInput.value = '';
+    }
     if (btnAuth) {
       btnAuth.disabled = false;
       btnAuth.style.opacity = '';
@@ -1065,6 +1109,17 @@
 
   if (loginForm) {
     loginForm.addEventListener('submit', function(e) {
+      const selectedRole = (roleInput ? roleInput.value : '').trim();
+      if (selectedRole !== 'student' && selectedRole !== 'admin') {
+        e.preventDefault();
+        if (roleBox) {
+          roleBox.classList.add('role-required-error');
+          roleBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        if (roleErr) roleErr.classList.add('visible');
+        return;
+      }
+
       if (loginForm.checkValidity && !loginForm.checkValidity()) return;
       
       // 1. Instant button feedback

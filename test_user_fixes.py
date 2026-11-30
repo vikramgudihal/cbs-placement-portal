@@ -752,5 +752,75 @@ class TestUserFixes(unittest.TestCase):
         self.assertNotIn("data:image/svg+xml", bhtml)
         print("[PASS] PWA icons, /pwa-launch instant opening splash, SW caching, and buffering loader verified.")
 
+    def test_login_mandatory_role_selection_and_restriction(self):
+        """Verify role must be explicitly selected on login and cross-role login is strictly restricted."""
+        import app as app_mod
+        prev_testing = app_mod.app.config.get('TESTING')
+        prev_csrf = app_mod.app.config.get('WTF_CSRF_ENABLED')
+        app_mod.app.config['TESTING'] = True
+        app_mod.app.config['WTF_CSRF_ENABLED'] = False
+        try:
+            client = app_mod.app.test_client()
+
+            # 1. GET /login starts with empty role (no auto-selected default) and client-side warning gate
+            get_res = client.get('/login')
+            self.assertEqual(get_res.status_code, 200)
+            self.assertIn(b'id="role-input" value=""', get_res.data)
+            self.assertIn(b'id="roleErrorMsg"', get_res.data)
+
+            # 2. POST /login without selecting role must fail cleanly and NOT set session user_id
+            no_role_res = client.post('/login', data={
+                'email': 'vikram.patel.mca@gmail.com',
+                'password': 'CbsStudent#MCA2026$',
+                'role': ''
+            }, follow_redirects=True)
+            self.assertIn(b'Please select your role', no_role_res.data)
+            with client.session_transaction() as sess:
+                self.assertNotIn('user_id', sess)
+
+            # 3. POST /login with invalid tampered role value must fail cleanly
+            bad_role_res = client.post('/login', data={
+                'email': 'arunkumarrajput@gmail.com',
+                'password': 'CbsAdmin#Super2026!Master',
+                'role': 'super_hacker'
+            }, follow_redirects=True)
+            self.assertIn(b'Please select your role', bad_role_res.data)
+            with client.session_transaction() as sess:
+                self.assertNotIn('user_id', sess)
+
+            # 4. Student credentials with role='admin' selected -> STRICTLY RESTRICTED
+            cross_s2a = client.post('/login', data={
+                'email': 'vikram.patel.mca@gmail.com',
+                'password': 'CbsStudent#MCA2026$',
+                'role': 'admin'
+            }, follow_redirects=True)
+            self.assertIn(b'Access Restricted: Selected role does not match', cross_s2a.data)
+            with client.session_transaction() as sess:
+                self.assertNotIn('user_id', sess)
+
+            # 5. Admin credentials with role='student' selected -> STRICTLY RESTRICTED
+            cross_a2s = client.post('/login', data={
+                'email': 'arunkumarrajput@gmail.com',
+                'password': 'CbsAdmin#Super2026!Master',
+                'role': 'student'
+            }, follow_redirects=True)
+            self.assertIn(b'Access Restricted: Selected role does not match', cross_a2s.data)
+            with client.session_transaction() as sess:
+                self.assertNotIn('user_id', sess)
+
+            # 6. Matching role + valid credentials -> succeeds cleanly
+            ok_student = client.post('/login', data={
+                'email': 'vikram.patel.mca@gmail.com',
+                'password': 'CbsStudent#MCA2026$',
+                'role': 'student'
+            }, follow_redirects=True)
+            self.assertEqual(ok_student.status_code, 200)
+            with client.session_transaction() as sess:
+                self.assertEqual(sess.get('role'), 'student')
+            print("[PASS] Mandatory role selection and strict cross-role login restriction verified.")
+        finally:
+            app_mod.app.config['TESTING'] = prev_testing
+            app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
+
 if __name__ == '__main__':
     unittest.main()
