@@ -1,0 +1,531 @@
+{% extends 'base.html' %}
+{% block title %}
+  {% if active_tab == 'privacy' %}Privacy Policy{% elif active_tab == 'terms' %}Terms &amp; Conditions{% elif active_tab == 'placement' %}Campus Placement Policy{% else %}Safety &amp; Security Policy{% endif %} - CBS 3i-cell
+{% endblock %}
+
+{% block content %}
+<style>
+  .legal-hub-wrap {
+    width: 100%;
+    max-width: 980px;
+    margin: 1.25rem auto 3rem auto;
+    padding: 0 0.25rem;
+  }
+
+  .legal-top-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+  }
+
+  .legal-hero-card {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 58%, #2563eb 100%);
+    color: #ffffff;
+    border-radius: 20px;
+    padding: 1.85rem 2rem;
+    margin-bottom: 1.35rem;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 12px 28px -8px rgba(30, 58, 138, 0.35);
+  }
+
+  .legal-hero-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    padding: 0.28rem 0.78rem;
+    border-radius: 9999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #e0e7ff;
+    margin-bottom: 0.7rem;
+  }
+
+  .legal-hero-card h1 {
+    font-size: 1.65rem;
+    font-weight: 900;
+    color: #ffffff;
+    margin: 0 0 0.45rem 0;
+    line-height: 1.25;
+  }
+
+  .legal-hero-sub {
+    color: #dbeafe;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    margin: 0;
+    max-width: 680px;
+  }
+
+  .legal-tab-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 0.5rem;
+    margin-bottom: 1.35rem;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .legal-tab-link {
+    flex: 1 1 165px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.65rem 0.9rem;
+    border-radius: 10px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-decoration: none;
+    transition: all 0.2s ease;
+    text-align: center;
+  }
+
+  .legal-tab-link:hover {
+    color: var(--text-main);
+    background: var(--bg);
+  }
+
+  .legal-tab-link.active {
+    background: var(--primary);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+  }
+
+  .legal-doc-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 1.65rem 1.75rem;
+    box-shadow: var(--shadow-sm);
+    text-align: left;
+  }
+
+  .legal-doc-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding-bottom: 1.1rem;
+    margin-bottom: 1.25rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .legal-doc-header h2 {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 900;
+    color: var(--text-main);
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .legal-doc-header h2 i {
+    color: var(--primary);
+    font-size: 1.45rem;
+  }
+
+  .legal-effective-badge {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #065f46;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    padding: 0.24rem 0.68rem;
+    border-radius: 9999px;
+  }
+
+  [data-theme="dark"] .legal-effective-badge {
+    background: rgba(16, 185, 129, 0.16);
+    color: #6ee7b7;
+    border-color: rgba(110, 231, 183, 0.3);
+  }
+
+  .legal-sections-grid {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .legal-clause-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-left: 3.5px solid var(--primary);
+    border-radius: 12px;
+    padding: 1rem 1.15rem;
+  }
+
+  .legal-clause-box h3 {
+    margin: 0 0 0.45rem 0;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: var(--text-main);
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .legal-clause-box h3 .clause-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 22px;
+    padding: 0 0.35rem;
+    border-radius: 6px;
+    background: var(--primary);
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 800;
+  }
+
+  .legal-clause-box p,
+  .legal-clause-box li {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--text-muted);
+    line-height: 1.6;
+  }
+
+  .legal-clause-box ul {
+    margin: 0.35rem 0 0 0;
+    padding-left: 1.2rem;
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .legal-security-badges {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1.15rem;
+  }
+
+  .security-metric-tile {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 0.85rem 1rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+  }
+
+  .security-metric-tile i {
+    font-size: 1.25rem;
+    color: #059669;
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+  }
+
+  .security-metric-tile strong {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 800;
+    color: var(--text-main);
+  }
+
+  .security-metric-tile span {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    line-height: 1.4;
+  }
+
+  .legal-contact-strip {
+    margin-top: 1.35rem;
+    padding: 1rem 1.15rem;
+    border-radius: 12px;
+    background: rgba(37, 99, 235, 0.06);
+    border: 1px dashed rgba(37, 99, 235, 0.3);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    font-size: 0.84rem;
+    color: var(--text-main);
+  }
+
+  @media (max-width: 640px) {
+    .legal-hero-card {
+      padding: 1.35rem 1.15rem;
+      border-radius: 16px;
+    }
+    .legal-hero-card h1 {
+      font-size: 1.3rem;
+    }
+    .legal-doc-card {
+      padding: 1.15rem 1rem;
+      border-radius: 14px;
+    }
+    .legal-tab-link {
+      flex: 1 1 45%;
+      font-size: 0.8rem;
+      padding: 0.58rem 0.6rem;
+    }
+  }
+</style>
+
+<div class="legal-hub-wrap">
+  <div class="legal-top-nav">
+    <a href="{{ url_for('home') }}" class="btn-back">
+      <i class="ph-bold ph-arrow-left"></i> Back to Portal
+    </a>
+    <button type="button" onclick="window.print()" class="btn btn-secondary btn-sm" style="border-radius: 10px; font-weight: 700; display: inline-flex; align-items: center; gap: 0.4rem;">
+      <i class="ph-bold ph-printer"></i> Print / Save PDF
+    </button>
+  </div>
+
+  <!-- Header Hero -->
+  <section class="legal-hero-card">
+    <div class="legal-hero-pill">
+      <i class="ph-bold ph-shield-check"></i> Chetan Business School (CBS 3i-cell) Governance Center
+    </div>
+    <h1>Safety, Placement Policy, Terms &amp; Privacy Standards</h1>
+    <p class="legal-hero-sub">
+      Official institutional rules, student data privacy protections, campus recruitment policies, and cybersecurity controls governing the CBS Industry-Institute Interface Portal.
+    </p>
+  </section>
+
+  <!-- Sticky Navigation Tabs -->
+  <nav class="legal-tab-bar" aria-label="Legal & Safety Sections">
+    <a href="{{ url_for('privacy_policy') }}" class="legal-tab-link {% if active_tab == 'privacy' %}active{% endif %}">
+      <i class="ph-bold ph-lock-key"></i> Privacy Policy
+    </a>
+    <a href="{{ url_for('terms_of_service') }}" class="legal-tab-link {% if active_tab == 'terms' %}active{% endif %}">
+      <i class="ph-bold ph-file-text"></i> Terms of Use
+    </a>
+    <a href="{{ url_for('placement_policy') }}" class="legal-tab-link {% if active_tab == 'placement' %}active{% endif %}">
+      <i class="ph-bold ph-briefcase"></i> Placement Policy
+    </a>
+    <a href="{{ url_for('security_safety_policy') }}" class="legal-tab-link {% if active_tab == 'security' %}active{% endif %}">
+      <i class="ph-bold ph-shield-warning"></i> Safety &amp; Security
+    </a>
+  </nav>
+
+  <!-- Document Content -->
+  <article class="legal-doc-card">
+    {% if active_tab == 'privacy' %}
+    <div class="legal-doc-header">
+      <h2><i class="ph-bold ph-lock-key"></i> Privacy Policy &amp; Data Protection</h2>
+      <span class="legal-effective-badge">Effective: Academic Year 2026&ndash;27</span>
+    </div>
+
+    <div class="legal-sections-grid">
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">01</span> Information Collected</h3>
+        <ul>
+          <li><strong>Account &amp; Identity Data:</strong> Full name, email address, mobile/alternate phone number, University Roll/Registration No, gender, date of birth, permanent/current address, and optional government IDs (Aadhaar/PAN where requested by recruiters).</li>
+          <li><strong>Academic &amp; Career Dossier:</strong> 10th, 12th/PUC, UG, and PG marks, boards/universities, backlogs, technical skills, academic projects, uploaded PDF resumes, and profile photographs.</li>
+          <li><strong>Operational &amp; Security Logs:</strong> Login timestamps, IP address, application stage timestamps, interview RSVP responses, and password reset audit logs.</li>
+        </ul>
+      </div>
+
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">02</span> Purpose &amp; Strict Use Limitation</h3>
+        <p>
+          Student information is processed solely for official campus placement operations of Chetan Business School (CBS 3i-cell): ATS completeness scoring, recruitment drive eligibility verification, employer master-sheet exports for companies you apply to, and official placement reporting. Your personal data is <strong>never sold or shared</strong> with unauthorized marketers or third-party advertisers.
+        </p>
+      </div>
+
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">03</span> Document Storage &amp; Access Controls</h3>
+        <ul>
+          <li>Uploaded PDF resumes and profile images are stored inside isolated MongoDB GridFS collections with unique object identifiers.</li>
+          <li>Access is restricted by role: Students view only their own dossier; Faculty/Admins view cohort records; only Super Admins authorize new accounts and password recovery tokens.</li>
+        </ul>
+      </div>
+
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">04</span> Session Cookies &amp; Offline Caching</h3>
+        <p>
+          The portal uses strictly necessary <code>HttpOnly</code> and <code>SameSite=Lax</code> authentication cookies, CSRF anti-forgery tokens, and Progressive Web App (PWA) caching strictly for fast app loading and offline fallback notices—never for behavioral tracking.
+        </p>
+      </div>
+
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">05</span> Retention, Correction &amp; Removal Rights</h3>
+        <p>
+          Candidates can review their verified records on <strong>Student Profile</strong> and update resumes or roll numbers where permitted. After a TPO freeze (<code>Verified &amp; Locked</code>), official corrections or account deactivation requests are handled through the Placement Cell Office.
+        </p>
+      </div>
+    </div>
+
+    {% elif active_tab == 'terms' %}
+    <div class="legal-doc-header">
+      <h2><i class="ph-bold ph-file-text"></i> Terms of Use &amp; Code of Conduct</h2>
+      <span class="legal-effective-badge">Effective: Academic Year 2026&ndash;27</span>
+    </div>
+
+    <div class="legal-sections-grid">
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">01</span> Authorized Eligibility</h3>
+        <p>
+          Use of this portal is limited to verified MCA/MBA candidates, Faculty Coordinators, and authorized Placement Officers of Chetan Business School, Hubli. All new accounts remain inactive until reviewed and approved by a Super Admin.
+        </p>
+      </div>
+
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">02</span> Authentic Academic &amp; Identity Disclosure</h3>
+        <ul>
+          <li>Students must furnish 100% accurate percentages, CGPA scores, backlog counts, registration numbers, and resumes matching original university records.</li>
+          <li>Submitting fabricated marksheets, inflated grades, false ID details, or someone else&rsquo;s documents is grounds for immediate placement suspension and disciplinary action.</li>
+        </ul>
+      </div>
+
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">03</span> Acceptable Use &amp; Platform Security</h3>
+        <ul>
+          <li>Do not share account credentials, attempt unauthorized access to Admin/Faculty routes, bypass role selection on login, or automate scraping against portal endpoints.</li>
+          <li>Uploading malicious executables, disguised non-PDF files, or deceptive formats violates system rules and is blocked and logged.</li>
+        </ul>
+      </div>
+
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">04</span> Recruiter Autonomy &amp; Institutional Disclaimer</h3>
+        <p>
+          While CBS 3i-cell facilitates verified corporate drives, shortlisting decisions, technical assessments, compensation packages (CTC), and final employment offers are governed exclusively by each recruiting organization.
+        </p>
+      </div>
+    </div>
+
+    {% elif active_tab == 'placement' %}
+    <div class="legal-doc-header">
+      <h2><i class="ph-bold ph-briefcase"></i> Campus Placement Policy &amp; Offer Rules</h2>
+      <span class="legal-effective-badge">Enforced Portal Rules</span>
+    </div>
+
+    <div class="legal-sections-grid">
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">01</span> Mandatory Onboarding &amp; Record Verification Lock</h3>
+        <p>
+          Approved students must finish 3-step onboarding before accessing recruitment drives. Once reviewed by the Placement Office, academic credentials are marked <strong>Verified &amp; Locked</strong> to ensure recruiter master sheets remain consistent and tamper-proof.
+        </p>
+      </div>
+
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">02</span> Single Offer &amp; Dream Category Rule (&ge; 10 LPA)</h3>
+        <p>
+          To ensure fair opportunities across the batch, a candidate who secures a confirmed placement offer is restricted from standard drives and may apply only to qualifying <strong>Dream Category drives (&ge; 10 LPA CTC)</strong> unless authorized by the Placement Cell.
+        </p>
+      </div>
+
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">03</span> 48-Hour Post-Selection Corporate Exit Policy</h3>
+        <ul>
+          <li>Upon receiving a <strong>Selected</strong> status, candidates enter a 48-hour acknowledgment window (<code>Placed_Pending_Exit</code>).</li>
+          <li>Candidates can acknowledge early via Voluntary Exit or transition automatically after 48 hours into <strong>Corporate Exit</strong> status, auto-withdrawing remaining active applications. Super Admins/Admins retain reinstatement authority for verified offer contingencies.</li>
+        </ul>
+      </div>
+
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">04</span> Interview RSVP Commitment &amp; Attendance</h3>
+        <p>
+          Shortlisted candidates must promptly submit <strong>Attending / Not Attending</strong> RSVPs. Applying to multiple active drives is flagged to coordinators for schedule management; unexcused absence after confirming attendance violates placement discipline.
+        </p>
+      </div>
+
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">05</span> Zero Placement Fee Protection</h3>
+        <p>
+          Participation in CBS 3i-cell campus drives is completely free for eligible students. Neither Chetan Business School nor legitimate partner corporations ask candidates for registration, security, or training fees to issue job offers.
+        </p>
+      </div>
+    </div>
+
+    {% else %}
+    <div class="legal-doc-header">
+      <h2><i class="ph-bold ph-shield-warning"></i> Platform Safety, Cybersecurity &amp; Reporting</h2>
+      <span class="legal-effective-badge">Active Defense Stack</span>
+    </div>
+
+    <div class="legal-security-badges">
+      <div class="security-metric-tile">
+        <i class="ph-bold ph-lock"></i>
+        <div>
+          <strong>Credential &amp; Brute-Force Defense</strong>
+          <span>Salted password hashing, 8+ char alphanumeric rule, 5-attempt / 5-min lockout &amp; strict role login check.</span>
+        </div>
+      </div>
+      <div class="security-metric-tile">
+        <i class="ph-bold ph-shield-checkered"></i>
+        <div>
+          <strong>Web &amp; Header Hardening</strong>
+          <span>CSRF tokens, HTTP rate limits, Flask-Talisman CSP headers, <code>HttpOnly</code> &amp; <code>SameSite=Lax</code> cookies.</span>
+        </div>
+      </div>
+      <div class="security-metric-tile">
+        <i class="ph-bold ph-file-lock"></i>
+        <div>
+          <strong>Upload &amp; Payload Inspection</strong>
+          <span>Binary magic-byte verification (PDF max 5MB, JPG/PNG/WEBP max 3MB) &amp; isolated GridFS storage.</span>
+        </div>
+      </div>
+      <div class="security-metric-tile">
+        <i class="ph-bold ph-users-three"></i>
+        <div>
+          <strong>3-Tier Authority Governance</strong>
+          <span>Isolated Super Admin, Admin &amp; Faculty scopes; Super Admin-verified approvals and 24h reset tokens.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="legal-sections-grid">
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">01</span> Student Account Safety Best Practices</h3>
+        <ul>
+          <li>Always verify you are accessing the official CBS 3i-cell URL (HTTPS padlock enabled) before signing in.</li>
+          <li>Never share your password or OTP/reset links with peers; always log out on shared lab computers.</li>
+          <li>Use the built-in strong password generator on Signup if creating a new account.</li>
+        </ul>
+      </div>
+
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">02</span> Anti-Fraud &amp; Drive Safety Guidelines</h3>
+        <ul>
+          <li>Treat any recruiter email demanding payment, bank OTPs, or paid training deposits before joining as fraudulent.</li>
+          <li>Only trust official drives, assessment links, and circulars published inside the CBS 3i-cell Portal or verified by Placement Officers.</li>
+        </ul>
+      </div>
+
+      <div class="legal-clause-box">
+        <h3><span class="clause-num">03</span> Reporting Security Issues or Suspicious Activity</h3>
+        <p>
+          If you notice unauthorized account activity, data inaccuracies after verification, suspicious recruiter communication, or a security vulnerability, contact the <strong>CBS Placement Office / Super Admin</strong> immediately for account review, audit-log inspection, or password reset.
+        </p>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="legal-contact-strip">
+      <div>
+        <strong>Chetan Business School &mdash; 3i-cell Placement Office</strong>
+        <span style="display: block; color: var(--text-muted); font-size: 0.78rem;">Hubli, Karnataka &bull; Affiliated to Karnatak University, Dharwad &bull; AICTE Approved</span>
+      </div>
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        {% if session.get('user_id') %}
+          {% if session.get('role') == 'admin' %}
+          <a href="{{ url_for('admin_dashboard') }}" class="btn btn-primary btn-sm" style="border-radius: 9px; font-weight: 700;">Go to Admin Dashboard</a>
+          {% elif session.get('profile_completed') %}
+          <a href="{{ url_for('student_dashboard') }}" class="btn btn-primary btn-sm" style="border-radius: 9px; font-weight: 700;">Go to Dashboard</a>
+          {% else %}
+          <a href="{{ url_for('complete_profile') }}" class="btn btn-primary btn-sm" style="border-radius: 9px; font-weight: 700;">Continue Onboarding</a>
+          {% endif %}
+        {% else %}
+          <a href="{{ url_for('login') }}" class="btn btn-primary btn-sm" style="border-radius: 9px; font-weight: 700;">Sign In to Portal</a>
+        {% endif %}
+      </div>
+    </div>
+  </article>
+</div>
+{% endblock %}

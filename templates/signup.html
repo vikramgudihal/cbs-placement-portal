@@ -810,6 +810,20 @@
             </div>
           </div>
 
+          <!-- Policy & Safety Agreement -->
+          <div style="margin: 0.85rem 0 1.15rem 0; padding: 0.72rem 0.85rem; background: var(--bg); border: 1px solid var(--border); border-radius: 10px;">
+            <label for="acceptPolicies" style="display: flex; align-items: flex-start; gap: 0.55rem; font-size: 0.78rem; color: var(--text-muted); line-height: 1.45; cursor: pointer; margin: 0;">
+              <input type="checkbox" id="acceptPolicies" name="accept_policies" value="1" required style="width: 16px; height: 16px; accent-color: var(--primary); margin-top: 2px; flex-shrink: 0; cursor: pointer;">
+              <span>
+                I agree to the
+                <a href="{{ url_for('terms_of_service') }}" target="_blank" rel="noopener" style="color: var(--primary); font-weight: 700; text-decoration: underline;">Terms of Use</a>,
+                <a href="{{ url_for('privacy_policy') }}" target="_blank" rel="noopener" style="color: var(--primary); font-weight: 700; text-decoration: underline;">Privacy Policy</a>,
+                <a href="{{ url_for('placement_policy') }}" target="_blank" rel="noopener" style="color: var(--primary); font-weight: 700; text-decoration: underline;">Placement Policy</a> &amp;
+                <a href="{{ url_for('security_safety_policy') }}" target="_blank" rel="noopener" style="color: var(--primary); font-weight: 700; text-decoration: underline;">Safety Guidelines</a>.
+              </span>
+            </label>
+          </div>
+
           <!-- Submit Button -->
           <button type="submit" class="btn-auth-submit">
             <span>Create Candidate Account</span>

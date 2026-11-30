@@ -631,6 +631,10 @@ def enforce_mandatory_student_onboarding():
             'api_parse_resume',
             'upload_profile_photo',
             'pwa_launch',
+            'privacy_policy',
+            'terms_of_service',
+            'placement_policy',
+            'security_safety_policy',
             'logout',
             'static',
             'file_serving.serve_file',
@@ -1191,6 +1195,7 @@ def signup_post():
             student_id_code = roll_no
             
             # Create User with profile_completed = False, is_approved = False
+            accepted_policies = bool(request.form.get('accept_policies'))
             user_id = users_collection.insert_one({
                 'email': email,
                 'password': hash_password(password),
@@ -1198,6 +1203,8 @@ def signup_post():
                 'name': name,
                 'is_approved': False,
                 'profile_completed': False,  # Flag to trigger profile flow
+                'policy_accepted': accepted_policies,
+                'policy_accepted_at': datetime.datetime.now() if accepted_policies else None,
                 'created_at': datetime.datetime.now()
             }).inserted_id
             
@@ -1236,12 +1243,15 @@ def signup_post():
                 return redirect(url_for('signup'))
             
             # Create Admin/Faculty User with pending approval
+            accepted_policies = bool(request.form.get('accept_policies'))
             user_id = users_collection.insert_one({
                 'email': email,
                 'password': hash_password(password),
                 'role': 'admin',
                 'admin_level': admin_level,
                 'is_approved': False,  # Super admin approval required
+                'policy_accepted': accepted_policies,
+                'policy_accepted_at': datetime.datetime.now() if accepted_policies else None,
                 'created_at': datetime.datetime.now(),
                 'full_name': name
             }).inserted_id
@@ -1402,6 +1412,23 @@ def pwa_launch():
 @app.route('/offline')
 def offline():
     return render_template('offline.html')
+
+@app.route('/privacy-policy')
+def privacy_policy():
+    return render_template('legal_policy.html', active_tab='privacy')
+
+@app.route('/terms')
+def terms_of_service():
+    return render_template('legal_policy.html', active_tab='terms')
+
+@app.route('/placement-policy')
+def placement_policy():
+    return render_template('legal_policy.html', active_tab='placement')
+
+@app.route('/security')
+@app.route('/safety-policy')
+def security_safety_policy():
+    return render_template('legal_policy.html', active_tab='security')
 
 from utils.auth import hash_password, verify_password, login_required
 from utils.file_manager import remove_duplicates

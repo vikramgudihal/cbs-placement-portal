@@ -998,5 +998,59 @@ class TestUserFixes(unittest.TestCase):
             self.assertIn('value="Python, Java, C++, C, React.js, Node.js, Software Engineering"', cp_html)
         print("[PASS] Professional Profile skills normalization, structured projects cards, and template rendering verified.")
 
+    def test_safety_policy_privacy_terms_and_compliance_hub(self):
+        """Verify Privacy Policy, Terms of Use, Placement Policy, and Safety/Security pages & consent links work cleanly."""
+        import app as app_mod
+
+        prev_testing = app_mod.app.config.get('TESTING')
+        app_mod.app.config['TESTING'] = True
+        try:
+            client = app_mod.app.test_client()
+
+            # 1. Public access to all compliance routes
+            expected_routes = [
+                ('/privacy-policy', b'Privacy Policy &amp; Data Protection'),
+                ('/terms', b'Terms of Use &amp; Code of Conduct'),
+                ('/placement-policy', b'Campus Placement Policy &amp; Offer Rules'),
+                ('/security', b'Platform Safety, Cybersecurity &amp; Reporting'),
+                ('/safety-policy', b'Platform Safety, Cybersecurity &amp; Reporting'),
+            ]
+            for route, marker in expected_routes:
+                resp = client.get(route)
+                self.assertEqual(resp.status_code, 200, f"{route} must return HTTP 200")
+                self.assertIn(marker, resp.data)
+
+            # 2. Onboarding student (profile_completed=False) can read policies without lockdown redirect
+            with client.session_transaction() as sess:
+                sess['user_id'] = '000000000000000000000001'
+                sess['role'] = 'student'
+                sess['name'] = 'Onboarding Student'
+                sess['profile_completed'] = False
+            for route, _ in expected_routes:
+                resp = client.get(route, follow_redirects=False)
+                self.assertEqual(resp.status_code, 200, f"{route} must remain accessible during student onboarding")
+
+            # 3. Verify links and consent checkboxes across base, landing, signup, login, complete_profile
+            for path in ['templates/base.html', 'templates/landing.html', 'templates/login.html']:
+                with open(path, encoding='utf-8') as f:
+                    html = f.read()
+                self.assertIn("url_for('privacy_policy')", html)
+                self.assertIn("url_for('terms_of_service')", html)
+                self.assertIn("url_for('placement_policy')", html)
+                self.assertIn("url_for('security_safety_policy')", html)
+
+            with open('templates/signup.html', encoding='utf-8') as f:
+                signup_html = f.read()
+            self.assertIn('id="acceptPolicies"', signup_html)
+            self.assertIn("url_for('security_safety_policy')", signup_html)
+
+            with open('templates/student/complete_profile.html', encoding='utf-8') as f:
+                cp_html = f.read()
+            self.assertIn('id="onboardingPolicyConfirm"', cp_html)
+            self.assertIn("url_for('placement_policy')", cp_html)
+            print("[PASS] Privacy, Terms, Placement Policy, Safety & Security hub and portal consent links verified.")
+        finally:
+            app_mod.app.config['TESTING'] = prev_testing
+
 if __name__ == '__main__':
     unittest.main()

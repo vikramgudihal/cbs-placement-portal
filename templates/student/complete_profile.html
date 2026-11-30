@@ -628,6 +628,19 @@
         </div>
       </div>
 
+      <!-- Policy & Accuracy Declaration -->
+      <div style="background: rgba(37, 99, 235, 0.05); border: 1px solid rgba(37, 99, 235, 0.18); border-radius: 12px; padding: 0.85rem 1rem; margin-bottom: 1.15rem; font-size: 0.8rem; color: var(--text-muted); line-height: 1.5;">
+        <label for="onboardingPolicyConfirm" style="display: flex; align-items: flex-start; gap: 0.55rem; cursor: pointer; margin: 0;">
+          <input type="checkbox" id="onboardingPolicyConfirm" name="policy_declaration" placeholder="Placement Policy & Terms Declaration" required {% if student and student.profile_completed %}checked{% endif %} style="width: 16px; height: 16px; accent-color: var(--primary); margin-top: 2px; flex-shrink: 0; cursor: pointer;">
+          <span>
+            I confirm that all academic marks, roll details, and resumes provided above are genuine and I agree to the CBS
+            <a href="{{ url_for('placement_policy') }}" target="_blank" rel="noopener" style="color: var(--primary); font-weight: 700; text-decoration: underline;">Campus Placement Policy</a>,
+            <a href="{{ url_for('privacy_policy') }}" target="_blank" rel="noopener" style="color: var(--primary); font-weight: 700; text-decoration: underline;">Privacy Policy</a> &amp;
+            <a href="{{ url_for('terms_of_service') }}" target="_blank" rel="noopener" style="color: var(--primary); font-weight: 700; text-decoration: underline;">Terms of Use</a>.
+          </span>
+        </label>
+      </div>
+
       <div id="stepValidationError3" class="step-validation-banner" style="display: none;"></div>
 
       <!-- Form Submission Controls -->
