@@ -570,7 +570,7 @@
       <!-- Addresses -->
       <div class="grid-2-col" style="margin-bottom: 1.5rem;">
         <div class="input-group">
-          <label style="font-weight: 700;">Permanent Address *</label>
+          <label for="field_permanent_address" style="font-weight: 700;">Permanent Address *</label>
           <textarea
             name="permanent_address"
             id="field_permanent_address"
@@ -578,10 +578,22 @@
             rows="3"
             class="form-control"
             placeholder="House No, Street, City, State, Pincode"
+            oninput="syncCurrentAddressFromPermanent()"
           >{{ student.address.permanent if student and student.address and student.address.permanent else '' }}</textarea>
         </div>
         <div class="input-group">
-          <label style="font-weight: 700;">Current Address *</label>
+          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.35rem;">
+            <label for="field_current_address" style="font-weight: 700; margin: 0;">Current Address *</label>
+            <label for="sameAsPermanentAddress" class="same-address-toggle" style="display: inline-flex; align-items: center; gap: 0.42rem; font-size: 0.8rem; font-weight: 700; color: var(--primary); background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(37, 99, 235, 0.22); padding: 0.24rem 0.65rem; border-radius: 8px; cursor: pointer; margin: 0; user-select: none; touch-action: manipulation;">
+              <input
+                type="checkbox"
+                id="sameAsPermanentAddress"
+                onchange="toggleSameAsPermanentAddress(this)"
+                style="width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; margin: 0; flex-shrink: 0;"
+              />
+              <span>Same as Permanent Address</span>
+            </label>
+          </div>
           <textarea
             name="current_address"
             id="field_current_address"
@@ -1421,5 +1433,51 @@ function applySmartAcademicSuggestions(data = {}) {
   const pgBranch = document.getElementById('field_pg_branch');
   if (pgBranch && !pgBranch.value) pgBranch.value = inferredPg;
 }
+
+function applySameAddressState(isSame, shouldFocusCurrent = false) {
+  const permEl = document.getElementById('field_permanent_address');
+  const currEl = document.getElementById('field_current_address');
+  if (!permEl || !currEl) return;
+
+  if (isSame) {
+    currEl.value = permEl.value;
+    currEl.readOnly = true;
+    currEl.style.backgroundColor = 'var(--bg)';
+    currEl.style.opacity = '0.88';
+    currEl.classList.remove('input-invalid-highlight');
+  } else {
+    currEl.readOnly = false;
+    currEl.style.backgroundColor = '';
+    currEl.style.opacity = '';
+    if (shouldFocusCurrent) {
+      try { currEl.focus(); } catch (e) {}
+    }
+  }
+}
+
+function toggleSameAsPermanentAddress(checkboxEl) {
+  applySameAddressState(Boolean(checkboxEl && checkboxEl.checked), !(checkboxEl && checkboxEl.checked));
+}
+
+function syncCurrentAddressFromPermanent() {
+  const checkboxEl = document.getElementById('sameAsPermanentAddress');
+  if (checkboxEl && checkboxEl.checked) {
+    applySameAddressState(true, false);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  const permEl = document.getElementById('field_permanent_address');
+  const currEl = document.getElementById('field_current_address');
+  const checkboxEl = document.getElementById('sameAsPermanentAddress');
+  if (!permEl || !currEl || !checkboxEl) return;
+
+  const permVal = (permEl.value || '').trim();
+  const currVal = (currEl.value || '').trim();
+  if (permVal && currVal && permVal === currVal) {
+    checkboxEl.checked = true;
+    applySameAddressState(true, false);
+  }
+});
 </script>
 {% endblock %}

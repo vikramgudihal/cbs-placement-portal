@@ -184,6 +184,9 @@ class TestUserFixes(unittest.TestCase):
         self.assertIn('proceedToStep', content)
         self.assertIn('jumpToStep', content)
         self.assertIn('applySmartAcademicSuggestions', content)
+        self.assertIn('id="sameAsPermanentAddress"', content)
+        self.assertIn('toggleSameAsPermanentAddress', content)
+        self.assertIn('syncCurrentAddressFromPermanent', content)
         
         # Check script block in complete_profile.html
         import re
