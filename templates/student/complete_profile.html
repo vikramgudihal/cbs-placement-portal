@@ -521,7 +521,7 @@
           required
           placeholder="e.g. Python, Java, SQL, React, AWS, Data Analysis..."
           class="form-control"
-          value="{{ student.skills if student and student.skills else '' }}"
+          value="{{ (student.skills | skills_csv) if student and student.skills else '' }}"
         />
         <small class="text-muted">Keywords are scanned by the ATS recruiter engine during automated shortlisting.</small>
       </div>

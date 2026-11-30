@@ -333,7 +333,9 @@
       </div>
 
       <!-- Professional Profile Card -->
-      <div class="details-card">
+      {% set clean_sk = (student.skills | clean_skills) if student and student.skills else [] %}
+      {% set parsed_projects = (student.projects | structured_projects) if student and student.projects else [] %}
+      <div class="details-card professional-profile-card">
         <div class="card-header-simple">
           <i class="ph-bold ph-briefcase"></i>
           <h4>Professional Profile</h4>
@@ -341,22 +343,65 @@
         <div class="card-divider"></div>
 
         <div class="profile-section">
-          <div class="profile-label">
-            <i class="ph-bold ph-code"></i> Technical Skills
+          <div class="profile-label profile-label-row">
+            <span class="profile-label-title">
+              <i class="ph-bold ph-code"></i> Technical Skills
+            </span>
+            {% if clean_sk %}
+            <span class="profile-count-pill">{{ clean_sk | length }} Skills</span>
+            {% endif %}
           </div>
           <div class="profile-content skills-content">
-            {{ student.skills or 'No skills listed.' }}
+            {% if clean_sk %}
+            <div class="skills-pill-cluster">
+              {% for sk in clean_sk %}
+              <span class="skill-pill"><i class="ph-bold ph-check"></i>{{ sk }}</span>
+              {% endfor %}
+            </div>
+            {% else %}
+            <span class="profile-empty-note">No technical skills listed yet.</span>
+            {% endif %}
           </div>
         </div>
 
         <div class="profile-section">
-          <div class="profile-label">
-            <i class="ph-bold ph-projector-screen"></i> Projects &
-            Certifications
+          <div class="profile-label profile-label-row">
+            <span class="profile-label-title">
+              <i class="ph-bold ph-projector-screen"></i> Projects &amp; Certifications
+            </span>
+            {% if parsed_projects %}
+            <span class="profile-count-pill">{{ parsed_projects | length }} {{ 'Project' if (parsed_projects | length) == 1 else 'Projects' }}</span>
+            {% endif %}
           </div>
+          {% if parsed_projects %}
+          <div class="projects-showcase-list">
+            {% for proj in parsed_projects %}
+            <div class="project-showcase-card">
+              <div class="project-showcase-head">
+                <span class="project-index-badge">{{ '%02d' % proj.index }}</span>
+                <h5 class="project-showcase-title">{{ proj.title or proj.summary }}</h5>
+              </div>
+              {% if proj.tech_stack %}
+              <div class="project-tech-row">
+                <span class="project-tech-label">Tech Stack:</span>
+                <div class="project-tech-tags">
+                  {% for tech in proj.tech_stack %}
+                  <span class="project-tech-tag">{{ tech }}</span>
+                  {% endfor %}
+                </div>
+              </div>
+              {% endif %}
+              {% if proj.summary and proj.title %}
+              <p class="project-showcase-summary">{{ proj.summary }}</p>
+              {% endif %}
+            </div>
+            {% endfor %}
+          </div>
+          {% else %}
           <div class="profile-content projects-content">
-            {{ student.projects or 'No projects listed.' }}
+            <span class="profile-empty-note">No projects listed yet.</span>
           </div>
+          {% endif %}
         </div>
       </div>
     </div>
@@ -798,19 +843,49 @@
   }
 
   /* Profile Section */
+  .professional-profile-card {
+    text-align: left !important;
+  }
+
   .profile-section {
-    padding: 0 1.5rem 1.25rem;
+    padding: 0 1.5rem 1.35rem;
+    text-align: left !important;
   }
 
   .profile-label {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    font-size: 0.75rem;
+    font-size: 0.76rem;
+    font-weight: 800;
     color: var(--text-muted);
     text-transform: uppercase;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.05em;
     margin-bottom: 0.75rem;
+  }
+
+  .profile-label-row {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .profile-label-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .profile-count-pill {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--primary);
+    background: rgba(79, 70, 229, 0.1);
+    border: 1px solid rgba(79, 70, 229, 0.2);
+    padding: 0.15rem 0.55rem;
+    border-radius: 9999px;
   }
 
   .profile-label i {
@@ -820,17 +895,142 @@
 
   .profile-content {
     background: var(--surface-heavy);
-    border-radius: 10px;
+    border-radius: 12px;
     padding: 1rem;
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     color: var(--text-main);
-    line-height: 1.6;
-    white-space: pre-wrap;
+    line-height: 1.55;
+    white-space: normal;
+    text-align: left !important;
     border: 1px solid var(--border);
   }
 
-  .projects-content {
-    white-space: pre-wrap;
+  .skills-pill-cluster {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: flex-start;
+    align-items: center;
+  }
+
+  .skill-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    padding: 0.36rem 0.78rem;
+    border-radius: 9999px;
+    background: rgba(79, 70, 229, 0.08);
+    border: 1px solid rgba(79, 70, 229, 0.2);
+    color: var(--primary);
+    font-size: 0.82rem;
+    font-weight: 700;
+    line-height: 1.25;
+    word-break: break-word;
+  }
+
+  .skill-pill i {
+    font-size: 0.75rem;
+    flex-shrink: 0;
+  }
+
+  [data-theme="dark"] .skill-pill {
+    background: rgba(99, 102, 241, 0.16);
+    border-color: rgba(165, 180, 252, 0.28);
+    color: #c7d2fe;
+  }
+
+  .projects-showcase-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    text-align: left !important;
+  }
+
+  .project-showcase-card {
+    background: var(--surface-heavy);
+    border: 1px solid var(--border);
+    border-left: 3.5px solid var(--primary);
+    border-radius: 12px;
+    padding: 0.9rem 1rem;
+    text-align: left !important;
+  }
+
+  .project-showcase-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .project-index-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    height: 24px;
+    padding: 0 0.4rem;
+    border-radius: 7px;
+    background: var(--primary);
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 800;
+    flex-shrink: 0;
+    margin-top: 0.08rem;
+  }
+
+  .project-showcase-title {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: var(--text-main);
+    line-height: 1.38;
+    word-break: break-word;
+  }
+
+  .project-tech-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.45rem;
+  }
+
+  .project-tech-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    margin-right: 0.15rem;
+  }
+
+  .project-tech-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .project-tech-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.55rem;
+    border-radius: 7px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-main);
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .project-showcase-summary {
+    margin: 0.45rem 0 0 0;
+    font-size: 0.86rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+
+  .profile-empty-note {
+    color: var(--text-muted);
+    font-size: 0.86rem;
   }
 
   /* ================================

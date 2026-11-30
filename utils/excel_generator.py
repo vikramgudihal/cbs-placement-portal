@@ -5,6 +5,7 @@ from flask import make_response
 import datetime
 import xlsxwriter
 from bson import ObjectId
+from utils.profile_formatters import skills_to_csv_string
 
 def generate_student_export(students):
     """
@@ -80,7 +81,7 @@ def generate_student_export(students):
             pg.get('backlogs', 0),
             pg.get('backlog_status', ''),
             # Skills & Projects
-            ", ".join(s.get('skills', [])),
+            skills_to_csv_string(s.get('skills', [])),
             s.get('projects', ''),
             # Quick filters
             s.get('branch', 'N/A'),

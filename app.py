@@ -13,6 +13,7 @@ import csv
 from io import StringIO
 from flask import make_response
 from utils.excel_generator import generate_student_export, generate_application_export, generate_stage_progression_excel
+from utils.profile_formatters import normalize_skills, skills_to_csv_string, parse_projects
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'cbs-3i-cell-stable-secret-key-2026-prod-session')
@@ -20,6 +21,11 @@ app.secret_key = os.environ.get('SECRET_KEY', 'cbs-3i-cell-stable-secret-key-202
 # Register Blueprints
 app.register_blueprint(file_serving_bp)
 app.register_blueprint(dynamic_forms_bp)
+
+# Jinja Template Formatters for Clean Skills & Projects Rendering
+app.jinja_env.filters['clean_skills'] = normalize_skills
+app.jinja_env.filters['skills_csv'] = skills_to_csv_string
+app.jinja_env.filters['structured_projects'] = parse_projects
 
 # Password Reset Serializer
 from itsdangerous import URLSafeTimedSerializer
@@ -500,7 +506,7 @@ def calculate_student_ats_score(student):
         checks.append({'title': 'Contact Information Missing', 'passed': False})
 
     # 3. Technical Skills
-    skills = student.get('skills', []) or []
+    skills = normalize_skills(student.get('skills', []) or [])
     if len(skills) >= 3:
         checks.append({'title': f'Technical Competencies ({len(skills)} skills listed)', 'passed': True})
         score += 20
@@ -998,7 +1004,7 @@ def complete_profile():
                 'academic': academic,
                 'branch': main_branch,
                 'cgpa': main_cgpa,
-                'skills': [s.strip() for s in skills.split(',') if s.strip()],
+                'skills': normalize_skills(skills),
                 'projects': projects,
                 'profile_updated_at': datetime.datetime.now()
             }
@@ -1055,6 +1061,7 @@ def complete_profile():
             flash(f"Error saving profile: {str(e)}", "error")
             return redirect(url_for('complete_profile'))
 
+    _normalize_student_doc_skills(student)
     return render_template('student/complete_profile.html', student=student)
 
 @app.route('/api/student/parse-resume', methods=['POST'])
@@ -1421,6 +1428,26 @@ def cleanup_files():
             
     return redirect(url_for('admin_dashboard'))
 
+def _normalize_student_doc_skills(student):
+    """Normalize nested/corrupted student skills in memory and auto-heal dirty DB rows."""
+    if not student:
+        return student
+    raw_skills = student.get('skills')
+    clean_sk = normalize_skills(raw_skills)
+    if raw_skills is not None and raw_skills != clean_sk:
+        student['skills'] = clean_sk
+        if student.get('_id'):
+            try:
+                students_collection.update_one(
+                    {'_id': student['_id']},
+                    {'$set': {'skills': clean_sk}}
+                )
+            except Exception:
+                pass
+    elif raw_skills is None:
+        student['skills'] = []
+    return student
+
 @app.route('/admin/student/<user_id>')
 @login_required(role='admin')
 def view_student_details(user_id):
@@ -1439,6 +1466,7 @@ def view_student_details(user_id):
             flash("Student not found", "error")
             return redirect(url_for('manage_users'))
 
+        _normalize_student_doc_skills(student)
         return render_template('admin/student_details.html', user=user, student=student)
     except Exception as e:
         flash(f"Error fetching student details: {str(e)}", "error")
@@ -3967,7 +3995,7 @@ def export_custom_master_sheet():
             s.get('gender', ''),
             ac.get('tenth', {}).get('score', ''),
             ac.get('twelfth', {}).get('score', ''),
-            ", ".join(s.get('skills', []))
+            skills_to_csv_string(s.get('skills', []))
         ])
 
     output = make_response(si.getvalue())
@@ -4068,7 +4096,7 @@ def export_eligible_students(job_id):
             pg.get('year', ''), pg.get('score', ''), pg.get('backlogs', ''), pg.get('backlog_status', ''),
             
             # Professional
-            ", ".join(s.get('skills', [])),
+            skills_to_csv_string(s.get('skills', [])),
             s.get('projects', '')
         ]
         
@@ -4173,6 +4201,7 @@ def student_dashboard():
 @login_required(role='student')
 def student_profile():
     student = students_collection.find_one({'user_id': ObjectId(session['user_id'])})
+    _normalize_student_doc_skills(student)
     ats = calculate_student_ats_score(student)
     return render_template('student/profile.html', student=student, ats=ats)
 

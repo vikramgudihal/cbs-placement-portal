@@ -918,5 +918,82 @@ class TestUserFixes(unittest.TestCase):
             app_mod.app.config['TESTING'] = prev_testing
             app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
 
+    def test_professional_profile_clean_skills_and_projects_design(self):
+        """Verify corrupted nested skills unwrap cleanly, ATS/CSV stay clean, and student/admin profile templates render pill & card layouts."""
+        from bson import ObjectId
+        from flask import render_template
+        from utils.profile_formatters import normalize_skills, skills_to_csv_string, parse_projects
+        import app as app_mod
+
+        # 1. Exact corrupted nested repr reported on mobile screenshot
+        corrupted_repr_list = [
+            '["[\'Python\\\'\'", "\'Java\\\'\'", "\'C++\\\'\'", "\'C\\\'\'", "\'React.js\\\'\'", "\'Node.js\\\'\'", "\'Software Engineering\\\'"]"]'
+        ]
+        # Also test exact Python list-of-fragments and stringified nested list
+        corrupted_fragments = ["['Python'", "'Java'", "'C++'", "'C#'", "'Node.js'", "'React.js']"]
+        corrupted_str = str(corrupted_repr_list)
+
+        for variant in (corrupted_repr_list, corrupted_fragments, corrupted_str):
+            cleaned = normalize_skills(variant)
+            self.assertIn('Python', cleaned)
+            self.assertIn('Java', cleaned)
+            self.assertIn('C++', cleaned)
+            self.assertIn('React.js', cleaned)
+            self.assertIn('Node.js', cleaned)
+            for item in cleaned:
+                self.assertNotIn('[', item)
+                self.assertNotIn(']', item)
+                self.assertNotIn("'", item)
+                self.assertNotIn('"', item)
+                self.assertNotIn('\\', item)
+
+        self.assertIn('Python, Java', skills_to_csv_string(corrupted_fragments))
+
+        # 2. Structured project parser
+        raw_proj = (
+            "Project 1: Placement Cell Management System | Tech Stack: Python, Flask, MySQL, HTML/CSS\n"
+            "Project 2: Resume ATS Screener | Tech Stack: NLP, React"
+        )
+        parsed = parse_projects(raw_proj)
+        self.assertEqual(len(parsed), 2)
+        self.assertEqual(parsed[0]['index'], 1)
+        self.assertEqual(parsed[0]['title'], 'Placement Cell Management System')
+        self.assertEqual(parsed[0]['tech_stack'], ['Python', 'Flask', 'MySQL', 'HTML/CSS'])
+        self.assertEqual(parsed[1]['title'], 'Resume ATS Screener')
+        self.assertEqual(parsed[1]['tech_stack'], ['NLP', 'React'])
+
+        # 3. Render templates with Flask request context (checks no stray escaping & proper classes)
+        fake_student = {
+            '_id': ObjectId(),
+            'user_id': ObjectId(),
+            'name': 'Test Candidate',
+            'student_id': 'P02DR25S126001',
+            'branch': 'MCA',
+            'cgpa': 8.5,
+            'skills': corrupted_repr_list,
+            'projects': raw_proj,
+            'academic': {},
+            'address': {},
+        }
+        fake_user = {'_id': fake_student['user_id'], 'email': 'test@cbs.edu', 'role': 'student', 'is_approved': True}
+
+        with app_mod.app.test_request_context('/'):
+            details_html = render_template('admin/student_details.html', user=fake_user, student=fake_student)
+            self.assertIn('class="skills-pill-cluster"', details_html)
+            self.assertIn('class="skill-pill"', details_html)
+            self.assertIn('Placement Cell Management System', details_html)
+            self.assertIn('class="project-tech-tag"', details_html)
+            self.assertNotIn('["[', details_html)
+
+            profile_html = render_template('student/profile.html', student=fake_student, ats=app_mod.calculate_student_ats_score(fake_student))
+            self.assertIn('class="skills-badge-cluster"', profile_html)
+            self.assertIn('class="skill-tech-chip"', profile_html)
+            self.assertIn('Placement Cell Management System', profile_html)
+            self.assertNotIn('["[', profile_html)
+
+            cp_html = render_template('student/complete_profile.html', student=fake_student)
+            self.assertIn('value="Python, Java, C++, C, React.js, Node.js, Software Engineering"', cp_html)
+        print("[PASS] Professional Profile skills normalization, structured projects cards, and template rendering verified.")
+
 if __name__ == '__main__':
     unittest.main()
