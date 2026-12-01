@@ -14,6 +14,17 @@ from io import StringIO
 from flask import make_response
 from utils.excel_generator import generate_student_export, generate_application_export, generate_stage_progression_excel
 from utils.profile_formatters import normalize_skills, skills_to_csv_string, parse_projects
+import re
+import secrets
+from utils.password_recovery import (
+    get_smtp_config,
+    is_smtp_configured,
+    generate_otp_code,
+    hash_recovery_secret,
+    verify_recovery_secret,
+    validate_new_password,
+    send_recovery_email,
+)
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'cbs-3i-cell-stable-secret-key-2026-prod-session')
@@ -1282,124 +1293,405 @@ def logout():
     session.clear()
     return redirect(url_for('login'))
 
+def _find_user_by_identifier(raw_identifier):
+    """Look up user by case-insensitive email or Student University Roll / Registration No."""
+    cleaned = str(raw_identifier or '').strip()
+    if not cleaned:
+        return None
+    lowered = cleaned.lower()
+    user = users_collection.find_one({'email': lowered})
+    if not user:
+        user = users_collection.find_one({'email': {'$regex': f'^{re.escape(cleaned)}$', '$options': 'i'}})
+    if not user:
+        student = students_collection.find_one({'student_id': cleaned.upper()})
+        if student and student.get('user_id'):
+            user = users_collection.find_one({'_id': student['user_id']})
+    return user
+
+
+def _issue_recovery_credentials(user_email):
+    """Mint a 6-digit one-time code, unique single-use JTI, and signed reset URL."""
+    otp_code = generate_otp_code(6)
+    jti = secrets.token_urlsafe(16)
+    signed_token = serializer.dumps({'email': user_email, 'jti': jti}, salt='password-reset-salt')
+    return {
+        'otp_code': otp_code,
+        'otp_hash': hash_recovery_secret(otp_code, app.secret_key),
+        'jti_hash': hash_recovery_secret(jti, app.secret_key),
+        'signed_token': signed_token,
+        'reset_link': url_for('reset_password', token=signed_token, _external=True),
+    }
+
+
+def _notify_super_admins_recovery(user_email, user_name):
+    """Send in-app notification alert to all Super Admins when manual recovery is requested."""
+    try:
+        super_admins = users_collection.find({'role': 'admin', 'admin_level': 'super_admin'})
+        now = datetime.datetime.now()
+        notes = []
+        for admin in super_admins:
+            notes.append({
+                'user_id': admin['_id'],
+                'title': '🔐 Password Reset Request',
+                'message': f"{user_name or user_email} ({user_email}) requested Super Admin approval to reset their password.",
+                'link': url_for('view_password_requests'),
+                'is_read': False,
+                'created_at': now,
+                'type': 'security_request',
+                'requester_email': user_email,
+            })
+        if notes:
+            notifications_collection.insert_many(notes)
+    except Exception as notify_err:
+        app.logger.warning(f"Super Admin password recovery notify note: {notify_err}")
+
+
 @app.route('/forgot-password', methods=['GET', 'POST'])
+@limiter.limit("15 per minute")
 def forgot_password():
+    smtp_enabled = is_smtp_configured()
     if request.method == 'POST':
-        email = request.form.get('email')
-        user = users_collection.find_one({'email': email})
-        
+        identifier = (request.form.get('email') or '').strip()
+        requested_method = (request.form.get('recovery_method') or '').strip().lower()
+        if requested_method not in ('email_otp', 'admin_desk'):
+            requested_method = 'email_otp' if smtp_enabled else 'admin_desk'
+
+        if not identifier:
+            flash("Please enter your registered email address or University Roll Number.", "error")
+            return redirect(url_for('forgot_password'))
+
+        user = _find_user_by_identifier(identifier)
+        now = datetime.datetime.now()
+
         if user:
-            # Check for existing pending request
-            existing = password_requests_collection.find_one({'email': email, 'status': 'pending'})
-            if existing:
-                flash("A password reset request is already pending for this email.", "info")
+            target_email = (user.get('email') or '').strip().lower()
+            user_name = user.get('name') or user.get('full_name') or target_email
+
+            # Primary Path: Instant Self-Service Email OTP + Reset Link
+            if requested_method == 'email_otp' and smtp_enabled:
+                creds = _issue_recovery_credentials(target_email)
+                sent_ok, send_err = send_recovery_email(
+                    target_email,
+                    user_name,
+                    creds['otp_code'],
+                    creds['reset_link'],
+                    validity_minutes=10,
+                )
+                if sent_ok:
+                    password_requests_collection.update_many(
+                        {'email': target_email, 'status': {'$in': ['otp_sent', 'approved']}},
+                        {'$set': {'status': 'superseded', 'superseded_at': now}}
+                    )
+                    password_requests_collection.insert_one({
+                        'user_id': user['_id'],
+                        'email': target_email,
+                        'method': 'email_otp',
+                        'status': 'otp_sent',
+                        'otp_hash': creds['otp_hash'],
+                        'token_jti_hash': creds['jti_hash'],
+                        'otp_attempts': 0,
+                        'otp_expires_at': now + datetime.timedelta(minutes=10),
+                        'link_expires_at': now + datetime.timedelta(minutes=30),
+                        'requested_at': now,
+                        'ip_address': request.remote_addr,
+                    })
+                    flash("A 6-digit recovery code and direct reset link have been sent to your registered email (valid 10 minutes).", "success")
+                    return redirect(url_for('forgot_password', step='verify', email=target_email))
+                else:
+                    app.logger.warning(f"Email OTP delivery failed for {target_email}, routing to Admin Desk: {send_err}")
+                    requested_method = 'admin_desk'
+
+            # Fallback Path: Super Admin Approval Desk
+            existing_pending = password_requests_collection.find_one({
+                'email': target_email,
+                'status': 'pending'
+            })
+            if existing_pending:
+                flash("Your password reset request is pending Super Admin approval. Once approved, enter the 6-digit code or open the reset link shared by your Placement Officer.", "info")
             else:
                 password_requests_collection.insert_one({
                     'user_id': user['_id'],
-                    'email': email,
+                    'email': target_email,
+                    'method': 'admin_desk',
                     'status': 'pending',
-                    'requested_at': datetime.datetime.now(),
-                    'ip_address': request.remote_addr
+                    'requested_at': now,
+                    'ip_address': request.remote_addr,
                 })
-                # Notify Super Admins
-                # (Optional: Add notification logic here if needed)
-                
-                flash("Password reset request submitted. Please contact the administrator for approval.", "success")
-        else:
-            # Security: Don't reveal user existence, but behave consistently
-            flash("If an account exists, a reset request has been logged.", "info")
-            
-        return redirect(url_for('login'))
-        
-    return render_template('forgot_password.html')
+                _notify_super_admins_recovery(target_email, user_name)
+                if smtp_enabled and requested_method == 'admin_desk':
+                    flash("Recovery request routed to the Super Admin Security Desk. Once approved, enter your 6-digit Recovery Code below or open the shared link.", "success")
+                else:
+                    flash("Recovery request submitted to Super Admin Security Desk. Once approved, enter your 6-digit Recovery Code below or open the reset link shared by Admin.", "success")
+            return redirect(url_for('forgot_password', step='verify', email=target_email))
 
-# (Reset Password route is no longer accessible directly by token in this flow, 
-# but we might keep it if Admin generates a token link using it. 
-# Let's keep the route but purely for the link generated by Admin)
+        # Consistent response for unknown email/Roll No to prevent user enumeration
+        flash("If an account matches that Email / Roll No, recovery instructions have been processed.", "info")
+        return redirect(url_for('forgot_password', step='verify', email=identifier))
+
+    step = (request.args.get('step') or 'request').strip().lower()
+    if step not in ('request', 'verify'):
+        step = 'request'
+    prefill_email = (request.args.get('email') or '').strip()
+    return render_template(
+        'forgot_password.html',
+        smtp_configured=smtp_enabled,
+        step=step,
+        prefill_email=prefill_email,
+    )
+
+
+@app.route('/forgot-password/verify-code', methods=['POST'])
+@limiter.limit("15 per minute")
+def verify_password_recovery_code():
+    identifier = (request.form.get('email') or '').strip()
+    raw_code = re.sub(r'\s+', '', (request.form.get('recovery_code') or ''))
+
+    if not identifier or not re.match(r'^\d{6}$', raw_code):
+        flash("Please enter your Email / Roll No and the valid 6-digit recovery code.", "error")
+        return redirect(url_for('forgot_password', step='verify', email=identifier))
+
+    user = _find_user_by_identifier(identifier)
+    if not user:
+        flash("Invalid or expired recovery code.", "error")
+        return redirect(url_for('forgot_password', step='verify', email=identifier))
+
+    target_email = (user.get('email') or '').strip().lower()
+    ticket = password_requests_collection.find_one(
+        {'email': target_email, 'status': {'$in': ['otp_sent', 'approved']}},
+        sort=[('approved_at', -1), ('requested_at', -1)]
+    )
+    if not ticket or not ticket.get('otp_hash'):
+        flash("No active approved or emailed code found. Request a new code or wait for Super Admin approval.", "error")
+        return redirect(url_for('forgot_password', step='verify', email=target_email))
+
+    now = datetime.datetime.now()
+    otp_expires_at = ticket.get('otp_expires_at')
+    if otp_expires_at and otp_expires_at < now:
+        password_requests_collection.update_one({'_id': ticket['_id']}, {'$set': {'status': 'expired'}})
+        flash("This 6-digit recovery code has expired. Please request a fresh password reset.", "error")
+        return redirect(url_for('forgot_password', step='request', email=target_email))
+
+    attempts = int(ticket.get('otp_attempts', 0))
+    if attempts >= 5:
+        password_requests_collection.update_one({'_id': ticket['_id']}, {'$set': {'status': 'locked'}})
+        flash("Too many incorrect recovery code attempts. Please request a new recovery code.", "error")
+        return redirect(url_for('forgot_password', step='request', email=target_email))
+
+    if not verify_recovery_secret(ticket.get('otp_hash'), raw_code, app.secret_key):
+        new_attempts = attempts + 1
+        update_doc = {'otp_attempts': new_attempts}
+        if new_attempts >= 5:
+            update_doc['status'] = 'locked'
+            msg = "Incorrect recovery code (5 attempts reached). Code locked — please request a new reset."
+        else:
+            msg = f"Incorrect recovery code. ({5 - new_attempts} attempt(s) remaining)"
+        password_requests_collection.update_one({'_id': ticket['_id']}, {'$set': update_doc})
+        flash(msg, "error")
+        return redirect(url_for('forgot_password', step='verify', email=target_email))
+
+    # Mint fresh single-use reset token upon successful 6-digit code verification
+    jti = secrets.token_urlsafe(16)
+    signed_token = serializer.dumps({'email': target_email, 'jti': jti}, salt='password-reset-salt')
+    password_requests_collection.update_one(
+        {'_id': ticket['_id']},
+        {'$set': {
+            'token_jti_hash': hash_recovery_secret(jti, app.secret_key),
+            'link_expires_at': now + datetime.timedelta(minutes=20),
+            'verified_at': now,
+        }}
+    )
+    return redirect(url_for('reset_password', token=signed_token))
+
+
 @app.route('/reset-password/<token>', methods=['GET', 'POST'])
 def reset_password(token):
     try:
-        email = serializer.loads(token, salt='password-reset-salt', max_age=86400) # 24 hours validity for admin links
+        payload = serializer.loads(token, salt='password-reset-salt', max_age=86400)
     except Exception:
         flash("The reset link is invalid or has expired.", "error")
-        return redirect(url_for('login'))
-    
+        return redirect(url_for('forgot_password'))
+
+    if isinstance(payload, dict):
+        email = (payload.get('email') or '').strip().lower()
+        jti = payload.get('jti') or ''
+    else:
+        email = str(payload or '').strip().lower()
+        jti = ''
+
+    if not email:
+        flash("Invalid reset link.", "error")
+        return redirect(url_for('forgot_password'))
+
+    now = datetime.datetime.now()
+    active_ticket = None
+    if jti:
+        jti_hash = hash_recovery_secret(jti, app.secret_key)
+        active_ticket = password_requests_collection.find_one({
+            'email': email,
+            'token_jti_hash': jti_hash,
+            'status': {'$in': ['otp_sent', 'approved']},
+        })
+        if not active_ticket or (active_ticket.get('link_expires_at') and active_ticket['link_expires_at'] < now):
+            flash("This reset link has already been used, revoked, or expired. Please request a new password reset.", "error")
+            return redirect(url_for('forgot_password', email=email))
+
     if request.method == 'POST':
         password = request.form.get('password')
         confirm_password = request.form.get('confirm_password')
-        
+
         if password != confirm_password:
             flash("Passwords do not match.", "error")
             return redirect(request.url)
-            
-        if len(password) < 6:
-             flash("Password must be at least 6 characters.", "error")
-             return redirect(request.url)
-             
-        # Update Password
+
+        ok_pwd, pwd_err = validate_new_password(password)
+        if not ok_pwd:
+            flash(pwd_err, "error")
+            return redirect(request.url)
+
+        # Update password and clear any brute-force lockout counters
         users_collection.update_one(
             {'email': email},
-            {'$set': {'password': hash_password(password)}}
+            {
+                '$set': {'password': hash_password(password), 'updated_at': now},
+                '$unset': {'failed_login_attempts': '', 'lockout_until': '', 'last_failed_login': ''},
+            }
         )
-        
-        # Mark request as completed if exists
+
+        # Invalidate all open/used recovery tokens for this account (strict single-use enforcement)
+        ticket_filter = {'_id': active_ticket['_id']} if active_ticket else {'email': email, 'status': {'$in': ['pending', 'otp_sent', 'approved']}}
         password_requests_collection.update_one(
-            {'email': email, 'status': 'pending'},
-            {'$set': {'status': 'completed', 'completed_at': datetime.datetime.now()}}
+            ticket_filter,
+            {
+                '$set': {'status': 'completed', 'completed_at': now},
+                '$unset': {'otp_hash': '', 'token_jti_hash': ''},
+            }
         )
-        
-        flash("Password reset successful! You can now login.", "success")
+        password_requests_collection.update_many(
+            {'email': email, 'status': {'$in': ['pending', 'otp_sent', 'approved']}},
+            {
+                '$set': {'status': 'completed', 'completed_at': now},
+                '$unset': {'otp_hash': '', 'token_jti_hash': ''},
+            }
+        )
+        session.pop('last_approved_reset', None)
+
+        flash("Password updated successfully! You can now log in with your new password.", "success")
         return redirect(url_for('login'))
-        
-    return render_template('reset_password.html', token=token)
+
+    return render_template('reset_password.html', token=token, reset_email=email)
+
 
 @app.route('/admin/security/requests')
 @login_required(role='admin')
 def view_password_requests():
-    # Only Super Admins
     if session.get('admin_level') != 'super_admin':
         flash("Unauthorized", "error")
         return redirect(url_for('admin_dashboard'))
-        
+
     requests = list(password_requests_collection.find().sort('requested_at', -1))
-    return render_template('admin/password_requests.html', requests=requests)
+    last_approved_reset = session.get('last_approved_reset')
+    return render_template(
+        'admin/password_requests.html',
+        requests=requests,
+        smtp_configured=is_smtp_configured(),
+        last_approved_reset=last_approved_reset,
+    )
+
 
 @app.route('/admin/security/approve/<req_id>', methods=['POST'])
 @login_required(role='admin')
 def approve_password_request(req_id):
     if session.get('admin_level') != 'super_admin':
         return redirect(url_for('admin_dashboard'))
-        
+
     req = password_requests_collection.find_one({'_id': ObjectId(req_id)})
     if not req:
         flash("Request not found", "error")
         return redirect(url_for('view_password_requests'))
-        
-    # Generate Link
-    token = serializer.dumps(req['email'], salt='password-reset-salt')
-    reset_link = url_for('reset_password', token=token, _external=True)
-    
-    # In a real app with SMTP, we would send it. 
-    # Here we Flash it to the Admin so they can copy-paste it to the student.
-    flash(f"Request Approved. Send this link to the user: {reset_link}", "success_persistent")
-    
+
+    target_email = (req.get('email') or '').strip().lower()
+    now = datetime.datetime.now()
+    creds = _issue_recovery_credentials(target_email)
+
     password_requests_collection.update_one(
         {'_id': ObjectId(req_id)},
-        {'$set': {'status': 'approved', 'approved_at': datetime.datetime.now(), 'approved_by': session['email']}}
+        {'$set': {
+            'status': 'approved',
+            'method': 'admin_desk',
+            'otp_hash': creds['otp_hash'],
+            'token_jti_hash': creds['jti_hash'],
+            'otp_attempts': 0,
+            'otp_expires_at': now + datetime.timedelta(minutes=60),
+            'link_expires_at': now + datetime.timedelta(hours=24),
+            'approved_at': now,
+            'approved_by': session.get('email'),
+        }}
     )
-    
+
+    email_sent_note = ""
+    if is_smtp_configured():
+        user_doc = users_collection.find_one({'email': target_email})
+        user_name = (user_doc.get('name') or user_doc.get('full_name')) if user_doc else target_email
+        sent_ok, _ = send_recovery_email(
+            target_email,
+            user_name,
+            creds['otp_code'],
+            creds['reset_link'],
+            validity_minutes=60,
+        )
+        if sent_ok:
+            email_sent_note = " (Also emailed automatically to the user!)"
+
+    session['last_approved_reset'] = {
+        'req_id': str(req_id),
+        'email': target_email,
+        'code': creds['otp_code'],
+        'link': creds['reset_link'],
+        'approved_at': now.strftime('%d %b %Y, %I:%M %p'),
+    }
+    flash(
+        f"Approved for {target_email}{email_sent_note}. Recovery Code: {creds['otp_code']} | Reset Link ready in the card below.",
+        "success_persistent"
+    )
     return redirect(url_for('view_password_requests'))
+
+
+@app.route('/admin/security/revoke/<req_id>', methods=['POST'])
+@login_required(role='admin')
+def revoke_password_request(req_id):
+    if session.get('admin_level') != 'super_admin':
+        return redirect(url_for('admin_dashboard'))
+
+    password_requests_collection.update_one(
+        {'_id': ObjectId(req_id)},
+        {
+            '$set': {'status': 'revoked', 'revoked_at': datetime.datetime.now(), 'revoked_by': session.get('email')},
+            '$unset': {'otp_hash': '', 'token_jti_hash': ''},
+        }
+    )
+    last_reset = session.get('last_approved_reset')
+    if last_reset and last_reset.get('req_id') == str(req_id):
+        session.pop('last_approved_reset', None)
+    flash("Recovery code and reset link revoked cleanly.", "info")
+    return redirect(url_for('view_password_requests'))
+
 
 @app.route('/admin/security/reject/<req_id>', methods=['POST'])
 @login_required(role='admin')
 def reject_password_request(req_id):
     if session.get('admin_level') != 'super_admin':
         return redirect(url_for('admin_dashboard'))
-        
+
     password_requests_collection.update_one(
         {'_id': ObjectId(req_id)},
-        {'$set': {'status': 'rejected', 'rejected_at': datetime.datetime.now(), 'rejected_by': session['email']}}
+        {
+            '$set': {'status': 'rejected', 'rejected_at': datetime.datetime.now(), 'rejected_by': session.get('email')},
+            '$unset': {'otp_hash': '', 'token_jti_hash': ''},
+        }
     )
+    last_reset = session.get('last_approved_reset')
+    if last_reset and last_reset.get('req_id') == str(req_id):
+        session.pop('last_approved_reset', None)
     flash("Request rejected", "info")
     return redirect(url_for('view_password_requests'))
 

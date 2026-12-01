@@ -147,6 +147,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const stack = document.getElementById("flashToastStack");
   if (!stack) return;
   stack.querySelectorAll(".flash-msg").forEach((toast, idx) => {
+    if (toast.classList.contains("success_persistent")) return;
     setTimeout(() => {
       toast.style.transition = "opacity 0.35s ease, transform 0.35s ease";
       toast.style.opacity = "0";

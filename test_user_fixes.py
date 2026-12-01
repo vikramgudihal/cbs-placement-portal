@@ -1052,5 +1052,150 @@ class TestUserFixes(unittest.TestCase):
         finally:
             app_mod.app.config['TESTING'] = prev_testing
 
+    def test_hybrid_forgot_password_email_otp_and_admin_desk(self):
+        """Verify Hybrid Option 3 recovery: Email OTP + Admin Desk Fallback, single-use reset, lockout clear, and persistent UI."""
+        from unittest.mock import patch
+        from bson import ObjectId
+        import datetime
+        import app as app_mod
+
+        prev_testing = app_mod.app.config.get('TESTING')
+        prev_csrf = app_mod.app.config.get('WTF_CSRF_ENABLED')
+        app_mod.app.config['TESTING'] = True
+        app_mod.app.config['WTF_CSRF_ENABLED'] = False
+
+        test_email = 'hybrid.recovery.student@gmail.com'
+        test_roll = 'P02DR25S999777'
+        user_id = ObjectId()
+        admin_id = ObjectId()
+        app_mod.users_collection.delete_many({'email': test_email})
+        app_mod.students_collection.delete_many({'student_id': test_roll})
+        app_mod.password_requests_collection.delete_many({'email': test_email})
+
+        try:
+            app_mod.users_collection.insert_one({
+                '_id': user_id,
+                'email': test_email,
+                'password': app_mod.hash_password('InitialPass#123'),
+                'role': 'student',
+                'name': 'Hybrid Test Student',
+                'is_approved': True,
+                'profile_completed': True,
+                'failed_login_attempts': 5,
+                'lockout_until': datetime.datetime.now() + datetime.timedelta(minutes=5),
+            })
+            app_mod.students_collection.insert_one({
+                'user_id': user_id,
+                'student_id': test_roll,
+                'name': 'Hybrid Test Student',
+            })
+
+            client = app_mod.app.test_client()
+
+            # 1. Path A: Email OTP flow (with SMTP configured & send_recovery_email captured)
+            captured = {}
+            def fake_send_mail(to_email, user_name, otp_code, reset_link, validity_minutes=10):
+                captured['email'] = to_email
+                captured['otp'] = otp_code
+                captured['link'] = reset_link
+                return True, None
+
+            with patch.dict(os.environ, {'SMTP_USER': 'cbs@gmail.com', 'SMTP_PASSWORD': 'app-password-16'}), \
+                 patch.object(app_mod, 'send_recovery_email', side_effect=fake_send_mail):
+                res_otp = client.post('/forgot-password', data={
+                    'email': test_email.upper(),
+                    'recovery_method': 'email_otp'
+                }, follow_redirects=False)
+                self.assertEqual(res_otp.status_code, 302)
+                self.assertIn('step=verify', res_otp.headers.get('Location', ''))
+                self.assertEqual(captured.get('email'), test_email)
+                self.assertRegex(captured.get('otp', ''), r'^\d{6}$')
+
+                # Wrong OTP increments attempts cleanly
+                bad_otp_res = client.post('/forgot-password/verify-code', data={
+                    'email': test_email,
+                    'recovery_code': '000000' if captured['otp'] != '000000' else '111111'
+                }, follow_redirects=True)
+                self.assertIn(b'Incorrect recovery code', bad_otp_res.data)
+
+                # Valid 6-digit OTP unlocks single-use reset URL
+                ok_otp_res = client.post('/forgot-password/verify-code', data={
+                    'email': test_roll,
+                    'recovery_code': captured['otp']
+                }, follow_redirects=False)
+                self.assertEqual(ok_otp_res.status_code, 302)
+                reset_path = ok_otp_res.headers.get('Location', '')
+                self.assertIn('/reset-password/', reset_path)
+
+            # Weak password (<8 chars) rejected on /reset-password
+            weak_res = client.post(reset_path, data={
+                'password': 'abc12',
+                'confirm_password': 'abc12'
+            }, follow_redirects=True)
+            self.assertIn(b'at least 8 characters long', weak_res.data)
+
+            # Strong password succeeds, clears lockout, and single-use invalidates the URL
+            ok_reset = client.post(reset_path, data={
+                'password': 'NewStrong#Pass2026',
+                'confirm_password': 'NewStrong#Pass2026'
+            }, follow_redirects=True)
+            self.assertIn(b'Password updated successfully', ok_reset.data)
+
+            updated_user = app_mod.users_collection.find_one({'_id': user_id})
+            self.assertTrue(app_mod.verify_password(updated_user['password'], 'NewStrong#Pass2026'))
+            self.assertNotIn('lockout_until', updated_user)
+
+            # Reusing same reset URL must be blocked
+            replay_res = client.get(reset_path, follow_redirects=True)
+            self.assertIn(b'already been used', replay_res.data)
+
+            # 2. Path B: Zero-SMTP Super Admin Approval Desk fallback
+            with patch.dict(os.environ, {'SMTP_USER': '', 'SMTP_PASSWORD': '', 'MAIL_SENDER': '', 'MAIL_APP_PASSWORD': ''}):
+                req_res = client.post('/forgot-password', data={
+                    'email': test_roll,
+                    'recovery_method': 'admin_desk'
+                }, follow_redirects=True)
+                self.assertEqual(req_res.status_code, 200)
+                pending_doc = app_mod.password_requests_collection.find_one({'email': test_email, 'status': 'pending'})
+                self.assertIsNotNone(pending_doc)
+
+                # Super Admin approves -> persistent Copy Card rendered with 6-digit PIN & Link
+                with client.session_transaction() as sess:
+                    sess['user_id'] = str(admin_id)
+                    sess['role'] = 'admin'
+                    sess['admin_level'] = 'super_admin'
+                    sess['email'] = 'arunkumarrajput@gmail.com'
+                adm_res = client.post(f"/admin/security/approve/{pending_doc['_id']}", follow_redirects=True)
+                self.assertEqual(adm_res.status_code, 200)
+                self.assertIn(b'issuedCredentialsCard', adm_res.data)
+                self.assertIn(b'Copy Code', adm_res.data)
+                self.assertIn(b'Copy Link', adm_res.data)
+
+                with client.session_transaction() as sess:
+                    issued = sess.get('last_approved_reset')
+                    sess.clear()
+                self.assertIsNotNone(issued)
+                self.assertRegex(issued['code'], r'^\d{6}$')
+
+                # Student uses Super Admin's 6-digit PIN cleanly
+                pin_verify = client.post('/forgot-password/verify-code', data={
+                    'email': test_email,
+                    'recovery_code': issued['code']
+                }, follow_redirects=False)
+                self.assertEqual(pin_verify.status_code, 302)
+                self.assertIn('/reset-password/', pin_verify.headers.get('Location', ''))
+
+            # Verify persistent flash banners are excluded from 5.5s auto-dismiss
+            with open('static/js/main.js', encoding='utf-8') as mf:
+                self.assertIn('success_persistent', mf.read())
+
+            print("[PASS] Hybrid Option 3 password recovery (Email OTP + Admin Desk fallback + single-use + lockout clear) verified.")
+        finally:
+            app_mod.users_collection.delete_many({'email': test_email})
+            app_mod.students_collection.delete_many({'student_id': test_roll})
+            app_mod.password_requests_collection.delete_many({'email': test_email})
+            app_mod.app.config['TESTING'] = prev_testing
+            app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
+
 if __name__ == '__main__':
     unittest.main()
