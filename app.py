@@ -1393,18 +1393,37 @@ def _issue_recovery_credentials(user_email):
         'otp_hash': hash_recovery_secret(otp_code, app.secret_key),
         'jti_hash': hash_recovery_secret(jti, app.secret_key),
         'signed_token': signed_token,
-        'reset_link': url_for('reset_password', token=signed_token, _external=True),
+        'reset_link': _build_portal_url(url_for('reset_password', token=signed_token, _external=False)),
     }
 
 
 def _build_portal_url(link_path='/'):
-    """Resolve a full portal URL safely inside an HTTP request context."""
+    """Resolve a full portal URL safely, upgrading public/proxy origins to HTTPS."""
     path = '/' + str(link_path or '/').lstrip('/')
+    base = ''
     try:
-        base = (request.url_root or '').rstrip('/')
-        return f"{base}{path}" if base else path
+        raw_root = (request.url_root or '').rstrip('/')
+        if raw_root:
+            host = (request.host or '').split(':', 1)[0].lower()
+            proto = (request.headers.get('X-Forwarded-Proto') or '').split(',')[0].strip().lower()
+            is_local = host in {'', 'localhost', '127.0.0.1', '0.0.0.0', '::1'} or host.endswith('.local')
+            if raw_root.startswith('http://') and (proto == 'https' or IS_VERCEL or not is_local):
+                raw_root = 'https://' + raw_root[len('http://'):]
+            base = raw_root
     except RuntimeError:
-        return path
+        base = ''
+    if not base:
+        public_origin = (
+            os.environ.get('PORTAL_PUBLIC_URL')
+            or os.environ.get('VERCEL_PROJECT_PRODUCTION_URL')
+            or os.environ.get('VERCEL_URL')
+            or ''
+        ).strip().rstrip('/')
+        if public_origin:
+            if '://' not in public_origin:
+                public_origin = f"https://{public_origin}"
+            base = public_origin
+    return f"{base}{path}" if base else path
 
 
 def _notify_users_by_email(

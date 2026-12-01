@@ -1234,19 +1234,39 @@ class TestUserFixes(unittest.TestCase):
             self.assertIn('stu0@cbs.edu', captured_batches[0]['Bcc'])
             self.assertIn('stu4@cbs.edu', captured_batches[1]['Bcc'])
 
-            # Inline CBS logo CID embedded in both notification & recovery emails
+            # Zero MIME binary attachments; public HTTPS header logo + RFC headers used instead
             raw_mime = captured_batches[0].as_string()
-            self.assertIn('cid:cbs_portal_logo', raw_mime)
-            self.assertIn('image/png', raw_mime)
-            self.assertIn('cbs_portal_logo', raw_mime)
+            self.assertNotIn('cid:cbs_portal_logo', raw_mime)
+            self.assertNotIn('cbs-3icell-logo.png', raw_mime)
+            self.assertNotIn('multipart/related', raw_mime)
+            self.assertIn('https://cbs.vercel.app/static/images/logo-192.png', raw_mime)
+            self.assertTrue(captured_batches[0]['Date'])
+            self.assertTrue(captured_batches[0]['Message-ID'])
+            self.assertEqual(captured_batches[0]['Reply-To'], 'cbs3icell@gmail.com')
 
             from utils.password_recovery import send_recovery_email
             rec_ok, rec_err = send_recovery_email('stu0@cbs.edu', 'Student Zero', '123456', 'https://cbs.vercel.app/reset/abc')
             self.assertTrue(rec_ok)
             self.assertIsNone(rec_err)
             rec_mime = captured_batches[-1].as_string()
-            self.assertIn('cid:cbs_portal_logo', rec_mime)
-            self.assertIn('image/png', rec_mime)
+            self.assertNotIn('cid:cbs_portal_logo', rec_mime)
+            self.assertNotIn('cbs-3icell-logo.png', rec_mime)
+            self.assertIn('https://cbs.vercel.app/static/images/logo-192.png', rec_mime)
+            self.assertTrue(captured_batches[-1]['Message-ID'])
+
+            # Localhost URL must NOT emit broken localhost image link; falls back to HTML 3i crest
+            local_ok, _ = send_portal_email(
+                to_emails=['stu0@cbs.edu'],
+                subject='Local Test',
+                headline='Local Preview',
+                body_paragraphs=['Body line'],
+                cta_label='Open',
+                cta_url='http://127.0.0.1:5000/student/jobs',
+            )
+            self.assertTrue(local_ok)
+            local_mime = captured_batches[-1].as_string()
+            self.assertNotIn('127.0.0.1:5000/static/images/logo-192.png', local_mime)
+            self.assertIn('>3i</div>', local_mime)
 
         # 3. Verify Signup -> Super Admin email & Approve -> Student email trigger end-to-end
         prev_testing = app_mod.app.config.get('TESTING')
