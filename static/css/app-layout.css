@@ -2007,11 +2007,14 @@ a { text-decoration: none; color: inherit; }
 
 /* ── REDUCED MOTION ─────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
-  *:not(.marquee-row):not(.floating-pill-stat),
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+  *:not(.marquee-row):not(.floating-pill-stat):not(.ph-spin):not(.launch-loader-bar):not(.launch-orbit):not(.launch-pulse-ring):not(.global-nav-loader):not(.global-progress-bar):not(.btn-loading) {
+    animation: none !important;
+    transition-duration: 0.08s !important;
+  }
+  *:not(.btn-loading)::before,
+  *:not(.btn-loading)::after {
+    animation: none !important;
+    transition-duration: 0.08s !important;
   }
 }
 

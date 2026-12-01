@@ -24,6 +24,7 @@ from utils.password_recovery import (
     verify_recovery_secret,
     validate_new_password,
     send_recovery_email,
+    send_portal_email,
 )
 
 app = Flask(__name__)
@@ -1229,7 +1230,7 @@ def signup_post():
             })
             
             # Notify super admins of new student registration
-            super_admins = users_collection.find({'role': 'admin', 'admin_level': 'super_admin'})
+            super_admins = list(users_collection.find({'role': 'admin', 'admin_level': 'super_admin'}))
             for admin in super_admins:
                 notifications_collection.insert_one({
                     'user_id': admin['_id'],
@@ -1242,6 +1243,21 @@ def signup_post():
                     'requester_email': email,
                     'requester_id': user_id
                 })
+            _notify_users_by_email(
+                emails=[a.get('email') for a in super_admins if a.get('email')],
+                subject=f"New Student Registration: {name} ({student_id_code})",
+                headline="New Student Account Awaiting Approval",
+                body_lines=[
+                    f"Student Name: {name}",
+                    f"Email: {email}",
+                    f"University Roll No: {student_id_code}",
+                    "Please review and approve this registration in the Placement Portal.",
+                ],
+                link_path='/admin/manage-users',
+                cta_label='Review Pending Students',
+                badge_text='Registration Alert',
+                badge_color='#2563eb',
+            )
             
             flash("Account registration submitted! Your profile is pending Administrative Approval by the Placement Cell. You will be able to log in once verified.", "info")
         
@@ -1268,7 +1284,7 @@ def signup_post():
             }).inserted_id
             
             # Notify all super admins about new admin/faculty registration
-            super_admins = users_collection.find({'role': 'admin', 'admin_level': 'super_admin'})
+            super_admins = list(users_collection.find({'role': 'admin', 'admin_level': 'super_admin'}))
             for admin in super_admins:
                 notifications_collection.insert_one({
                     'user_id': admin['_id'],
@@ -1279,6 +1295,20 @@ def signup_post():
                     'created_at': datetime.datetime.now(),
                     'type': 'admin_registration'
                 })
+            _notify_users_by_email(
+                emails=[a.get('email') for a in super_admins if a.get('email')],
+                subject=f"New Staff Registration ({admin_level}): {name}",
+                headline="New Faculty / Admin Registration Request",
+                body_lines=[
+                    f"Applicant: {name} ({email})",
+                    f"Requested Role: {admin_level}",
+                    "Please verify and approve this staff account from Manage Admins.",
+                ],
+                link_path='/admin/manage-admins',
+                cta_label='Review Admin Requests',
+                badge_text='Staff Registration Alert',
+                badge_color='#4f46e5',
+            )
             
             flash("Staff registration submitted! Pending Super Admin verification. You will be able to log in once verified.", "info")
         
@@ -1323,10 +1353,72 @@ def _issue_recovery_credentials(user_email):
     }
 
 
-def _notify_super_admins_recovery(user_email, user_name):
-    """Send in-app notification alert to all Super Admins when manual recovery is requested."""
+def _build_portal_url(link_path='/'):
+    """Resolve a full portal URL safely inside an HTTP request context."""
+    path = '/' + str(link_path or '/').lstrip('/')
     try:
-        super_admins = users_collection.find({'role': 'admin', 'admin_level': 'super_admin'})
+        base = (request.url_root or '').rstrip('/')
+        return f"{base}{path}" if base else path
+    except RuntimeError:
+        return path
+
+
+def _notify_users_by_email(
+    user_ids=None,
+    emails=None,
+    subject='CBS 3i-cell Notification',
+    headline='Placement Cell Update',
+    body_lines=None,
+    link_path='/',
+    cta_label='Open CBS 3i-cell Portal',
+    badge_text='CBS 3i-cell Notice',
+    badge_color='#2563eb',
+    use_bcc=False,
+):
+    """Best-effort portal email notifier (single or fast BCC batch); never blocks DB/redirects."""
+    try:
+        if (app.config.get('TESTING') and not app.config.get('ENABLE_EMAIL_IN_TESTS')) or not is_smtp_configured():
+            return False
+
+        target_emails = list(emails or [])
+        if user_ids:
+            valid_oids = []
+            for uid in user_ids:
+                try:
+                    valid_oids.append(uid if isinstance(uid, ObjectId) else ObjectId(uid))
+                except Exception:
+                    continue
+            if valid_oids:
+                for u in users_collection.find({'_id': {'$in': valid_oids}}, {'email': 1}):
+                    if u.get('email'):
+                        target_emails.append(u['email'])
+
+        if not target_emails:
+            return False
+
+        ok, err = send_portal_email(
+            to_emails=target_emails,
+            subject=subject,
+            headline=headline,
+            body_paragraphs=body_lines or [],
+            cta_label=cta_label,
+            cta_url=_build_portal_url(link_path),
+            badge_text=badge_text,
+            badge_color=badge_color,
+            use_bcc=use_bcc,
+        )
+        if not ok and err:
+            app.logger.warning(f"Email notification skipped/failed ({subject}): {err}")
+        return ok
+    except Exception as mail_err:
+        app.logger.warning(f"Email dispatch error ({subject}): {mail_err}")
+        return False
+
+
+def _notify_super_admins_recovery(user_email, user_name):
+    """Send in-app notification and email alert to Super Admins when manual recovery is requested."""
+    try:
+        super_admins = list(users_collection.find({'role': 'admin', 'admin_level': 'super_admin'}))
         now = datetime.datetime.now()
         notes = []
         for admin in super_admins:
@@ -1342,6 +1434,19 @@ def _notify_super_admins_recovery(user_email, user_name):
             })
         if notes:
             notifications_collection.insert_many(notes)
+            _notify_users_by_email(
+                emails=[a.get('email') for a in super_admins if a.get('email')],
+                subject=f"Password Reset Request: {user_name or user_email}",
+                headline="New Password Recovery Request",
+                body_lines=[
+                    f"{user_name or user_email} ({user_email}) requested Super Admin approval to recover their account password.",
+                    "Open the Password Recovery Desk to review, approve, and issue a 6-digit recovery code or reset link.",
+                ],
+                link_path='/admin/security/requests',
+                cta_label='Review Recovery Desk',
+                badge_text='CBS Security Desk',
+                badge_color='#1e3a8a',
+            )
     except Exception as notify_err:
         app.logger.warning(f"Super Admin password recovery notify note: {notify_err}")
 
@@ -2165,6 +2270,21 @@ def add_job():
                 notifications_collection.insert_many(notifications)
             
             flash(f"Job published! Notifications sent to {len(notifications)} eligible students.", "success")
+            _notify_users_by_email(
+                user_ids=[s['user_id'] for s in students],
+                subject=f"New Placement Drive: {company} - {role_name}",
+                headline=f"New Recruitment Drive: {company}",
+                body_lines=[
+                    f"Role: {role_name}",
+                    f"Package / CTC: {package or 'As per company norms'} | Eligibility CGPA: {min_cgpa}+",
+                    "You match the eligibility criteria for this drive. Log in to review details and apply before the deadline.",
+                ],
+                link_path='/student/jobs',
+                cta_label='View Drive & Apply',
+                badge_text='New Placement Drive',
+                badge_color='#2563eb',
+                use_bcc=True,
+            )
         else:
             flash("Job saved as draft.", "success")
 
@@ -2245,6 +2365,20 @@ def approve_student(user_id):
                 'is_read': False,
                 'created_at': datetime.datetime.now()
             })
+        _notify_users_by_email(
+            user_ids=[ObjectId(user_id)],
+            subject="Your CBS 3i-cell Account Is Approved!",
+            headline="Welcome! Your Student Account Is Approved",
+            body_lines=[
+                f"Hello {(student.get('name') if student else 'Student')},",
+                "Your CBS 3i-cell Placement Portal account has been verified and approved by the Placement Office.",
+                "Sign in now to complete your academic profile and apply for campus placement drives.",
+            ],
+            link_path='/login',
+            cta_label='Sign In to Portal',
+            badge_text='Account Approved',
+            badge_color='#059669',
+        )
         
         flash("Student approved successfully!", "success")
     except Exception as e:
@@ -2261,8 +2395,24 @@ def reject_student(user_id):
         return redirect(url_for('admin_dashboard'))
     
     try:
+        user_doc = users_collection.find_one({'_id': ObjectId(user_id)}, {'email': 1, 'name': 1})
         users_collection.delete_one({'_id': ObjectId(user_id)})
         students_collection.delete_one({'user_id': ObjectId(user_id)})
+        if user_doc and user_doc.get('email'):
+            _notify_users_by_email(
+                emails=[user_doc['email']],
+                subject="CBS 3i-cell Registration Update",
+                headline="Registration Request Not Approved",
+                body_lines=[
+                    f"Hello {user_doc.get('name', 'Applicant')},",
+                    "Your placement portal registration could not be verified/approved at this time.",
+                    "If you believe this was an error, please contact the CBS Placement Cell Office with your University Roll Number.",
+                ],
+                link_path='/signup',
+                cta_label='Contact / Re-register',
+                badge_text='Registration Notice',
+                badge_color='#dc2626',
+            )
         flash("Student rejected and removed", "success")
     except Exception as e:
         flash(f"Error: {e}", "error")
@@ -2304,6 +2454,19 @@ def approve_user(user_id):
                 'is_read': False,
                 'created_at': datetime.datetime.now()
             })
+            _notify_users_by_email(
+                emails=[user.get('email')],
+                subject="Your CBS 3i-cell Account Is Approved!",
+                headline="Welcome! Your Student Account Is Approved",
+                body_lines=[
+                    f"Hello {student_name},",
+                    "Your account has been verified and approved by the Super Admin. You can now sign in, complete your placement profile, and apply for drives.",
+                ],
+                link_path='/login',
+                cta_label='Sign In to Student Portal',
+                badge_text='Account Approved',
+                badge_color='#059669',
+            )
         else:
             admin_name = user.get('full_name') or user.get('name', 'Admin')
             notifications_collection.insert_one({
@@ -2314,6 +2477,19 @@ def approve_user(user_id):
                 'is_read': False,
                 'created_at': datetime.datetime.now()
             })
+            _notify_users_by_email(
+                emails=[user.get('email')],
+                subject="CBS 3i-cell Staff Access Approved",
+                headline="Your Administrative Account Is Approved",
+                body_lines=[
+                    f"Hello {admin_name},",
+                    f"Your {user.get('admin_level', 'faculty')} access on the CBS 3i-cell Placement Portal has been approved by the Super Admin.",
+                ],
+                link_path='/login',
+                cta_label='Sign In to Admin Portal',
+                badge_text='Staff Account Approved',
+                badge_color='#059669',
+            )
             
         # Mark all related approval reminders as read
         notifications_collection.update_many(
@@ -2341,6 +2517,21 @@ def reject_user(user_id):
             users_collection.delete_one({'_id': ObjectId(user_id)})
             students_collection.delete_one({'user_id': ObjectId(user_id)})
             notifications_collection.delete_many({'requester_email': user.get('email')})
+            if user.get('email'):
+                _notify_users_by_email(
+                    emails=[user['email']],
+                    subject="CBS 3i-cell Registration Update",
+                    headline="Registration Request Not Approved",
+                    body_lines=[
+                        f"Hello {user.get('full_name') or user.get('name', 'Applicant')},",
+                        "Your CBS 3i-cell account registration request was not approved.",
+                        "Please contact the CBS Placement Office if you need clarification.",
+                    ],
+                    link_path='/',
+                    cta_label='Visit CBS Portal',
+                    badge_text='Registration Notice',
+                    badge_color='#dc2626',
+                )
             flash(f"Registration for {user.get('email')} has been rejected and removed.", "success")
     except Exception as e:
         flash(f"Error rejecting user: {e}", "error")
@@ -2386,6 +2577,18 @@ def notify_admin_approval():
             'requester_email': email,
             'requester_id': user['_id']
         })
+    _notify_users_by_email(
+        emails=[sa.get('email') for sa in super_admins if sa.get('email')],
+        subject=f"Urgent Approval Reminder: {user_name}",
+        headline="Urgent Account Authorization Request",
+        body_lines=[
+            f"{user_name} ({email}, {role_desc}{roll_info}) is waiting to sign in and sent an urgent approval reminder.",
+        ],
+        link_path='/admin/manage-users',
+        cta_label='Approve Account Now',
+        badge_text='Urgent Approval Alert',
+        badge_color='#d97706',
+    )
         
     flash(f"Super Admin notified! An urgent authorization alert has been sent for {email}.", "success")
     return redirect(url_for('login'))
@@ -2469,6 +2672,20 @@ def batch_approve_students():
         })
     if notifs:
         notifications_collection.insert_many(notifs)
+        _notify_users_by_email(
+            emails=[u.get('email') for u in pending_users if u.get('email')],
+            subject="Your CBS 3i-cell Student Account Is Approved!",
+            headline="Student Account Approved & Activated",
+            body_lines=[
+                "Your CBS 3i-cell Placement Portal account has been approved by the Placement Office.",
+                "Sign in now to complete your 3-step onboarding and explore active campus recruitment drives.",
+            ],
+            link_path='/login',
+            cta_label='Sign In to Student Portal',
+            badge_text='Account Approved',
+            badge_color='#059669',
+            use_bcc=True,
+        )
         
     flash(f"Successfully approved {len(p_ids)} student account(s) in 1 click!", "success")
     return redirect(url_for('manage_users'))
@@ -2593,6 +2810,20 @@ def approve_admin(admin_id):
             'is_read': False,
             'created_at': datetime.datetime.now()
         })
+        if admin_user and admin_user.get('email'):
+            _notify_users_by_email(
+                emails=[admin_user['email']],
+                subject="CBS 3i-cell Staff Access Approved",
+                headline="Your Administrative Account Is Approved",
+                body_lines=[
+                    f"Hello {admin_user.get('full_name') or admin_user.get('name', 'Staff Member')},",
+                    f"Your {admin_user.get('admin_level', 'faculty')} account has been approved by the Super Admin.",
+                ],
+                link_path='/login',
+                cta_label='Sign In to Admin Portal',
+                badge_text='Staff Approved',
+                badge_color='#059669',
+            )
         
         flash("Admin approved successfully!", "success")
     except Exception as e:
@@ -2609,7 +2840,22 @@ def reject_admin(admin_id):
         return redirect(url_for('admin_dashboard'))
     
     try:
+        admin_doc = users_collection.find_one({'_id': ObjectId(admin_id)}, {'email': 1, 'full_name': 1, 'name': 1})
         users_collection.delete_one({'_id': ObjectId(admin_id)})
+        if admin_doc and admin_doc.get('email'):
+            _notify_users_by_email(
+                emails=[admin_doc['email']],
+                subject="CBS 3i-cell Staff Registration Update",
+                headline="Staff Registration Not Approved",
+                body_lines=[
+                    f"Hello {admin_doc.get('full_name') or admin_doc.get('name', 'Applicant')},",
+                    "Your staff/faculty portal registration request could not be verified.",
+                ],
+                link_path='/',
+                cta_label='Visit Portal',
+                badge_text='Registration Notice',
+                badge_color='#dc2626',
+            )
         flash("Admin rejected and removed", "success")
     except Exception as e:
         flash(f"Error: {e}", "error")
@@ -2688,6 +2934,16 @@ def send_notification_to_student(student_id):
             'created_at': datetime.datetime.now(),
             'sent_by_admin': session['email']
         })
+        _notify_users_by_email(
+            user_ids=[ObjectId(student_id)],
+            subject=f"CBS Notice: {title}",
+            headline=title or "Important Placement Cell Message",
+            body_lines=[message],
+            link_path='/student/dashboard',
+            cta_label='Open Student Dashboard',
+            badge_text='Direct Placement Alert',
+            badge_color='#2563eb',
+        )
         flash("Notification sent successfully!", "success")
     except Exception as e:
         flash(f"Error: {e}", "error")
@@ -2778,6 +3034,21 @@ def publish_job(job_id):
             })
         if notifications:
             notifications_collection.insert_many(notifications)
+            _notify_users_by_email(
+                user_ids=[s['user_id'] for s in students],
+                subject=f"New Placement Drive: {job.get('company_name')} - {job.get('role')}",
+                headline=f"Drive Published: {job.get('company_name')}",
+                body_lines=[
+                    f"Role: {job.get('role')}",
+                    f"Application Deadline: {new_expiry.strftime('%d %b %Y')}",
+                    "Sign in to review eligibility criteria and submit your application.",
+                ],
+                link_path='/student/jobs',
+                cta_label='View Drive & Apply',
+                badge_text='Recruitment Drive Open',
+                badge_color='#2563eb',
+                use_bcc=True,
+            )
             
         flash(f"Job '{job.get('company_name')}' published successfully with deadline extended to {new_expiry.strftime('%d %b %Y')}!", "success")
         return redirect(url_for('manage_jobs'))
@@ -2898,6 +3169,17 @@ def add_announcement():
                 })
             if notifications:
                 notifications_collection.insert_many(notifications)
+                _notify_users_by_email(
+                    user_ids=[s['user_id'] for s in students],
+                    subject=f"CBS Circular ({category}): {title}",
+                    headline=f"{category}: {title}",
+                    body_lines=[content],
+                    link_path='/student/announcements',
+                    cta_label='Read Full Circular',
+                    badge_text=f"Town Hall • {priority.title()}",
+                    badge_color='#dc2626' if priority == 'urgent' else '#2563eb',
+                    use_bcc=True,
+                )
             flash("Announcement published successfully! Notifications sent to all students.", "success")
         else:
             flash("Announcement saved successfully." if action == 'draft' else "Announcement published.", "success")
@@ -3012,6 +3294,20 @@ def edit_job(job_id):
                 })
             if notifications:
                 notifications_collection.insert_many(notifications)
+                _notify_users_by_email(
+                    user_ids=[s['user_id'] for s in students],
+                    subject=f"Drive Update: {update_doc['company_name']} - {update_doc['role']}",
+                    headline=f"Updated Recruitment Drive: {update_doc['company_name']}",
+                    body_lines=[
+                        f"Role: {update_doc['role']}",
+                        "The placement office published/updated details for this drive. Check the portal for latest instructions.",
+                    ],
+                    link_path='/student/jobs',
+                    cta_label='Check Updated Drive',
+                    badge_text='Drive Update',
+                    badge_color='#2563eb',
+                    use_bcc=True,
+                )
 
         flash("Job updated successfully.", "success")
         return redirect(url_for('manage_jobs'))
@@ -3180,6 +3476,17 @@ def edit_announcement(ann_id):
                     })
                 if notifications:
                     notifications_collection.insert_many(notifications)
+                    _notify_users_by_email(
+                        user_ids=[s['user_id'] for s in students],
+                        subject=f"Updated Circular ({category}): {title}",
+                        headline=f"Updated Notice: {title}",
+                        body_lines=[content],
+                        link_path='/student/announcements',
+                        cta_label='Read Updated Notice',
+                        badge_text=f"Town Hall • {priority.title()}",
+                        badge_color='#dc2626' if priority == 'urgent' else '#2563eb',
+                        use_bcc=True,
+                    )
         
         announcements_collection.update_one({'_id': ObjectId(ann_id)}, {'$set': update_doc})
         flash("Announcement updated successfully!", "success")
@@ -3233,6 +3540,17 @@ def publish_announcement(ann_id):
                 })
             if notifications:
                 notifications_collection.insert_many(notifications)
+                _notify_users_by_email(
+                    user_ids=[s['user_id'] for s in students],
+                    subject=f"CBS Circular ({category}): {ann['title']}",
+                    headline=f"{category}: {ann['title']}",
+                    body_lines=[ann.get('content', '')],
+                    link_path='/student/announcements',
+                    cta_label='Read Full Circular',
+                    badge_text=f"Town Hall • {priority.title()}",
+                    badge_color='#dc2626' if priority == 'urgent' else '#2563eb',
+                    use_bcc=True,
+                )
         
         flash("Announcement published successfully!", "success")
         return redirect(url_for('manage_announcements'))
@@ -4063,6 +4381,16 @@ def update_application_status(app_id):
             'created_at': datetime.datetime.now(),
             'type': 'placed_offer' if new_status == 'Selected' else 'status_update'
         })
+        _notify_users_by_email(
+            user_ids=[app_doc['student_id']],
+            subject=f"CBS Placement Status: {app_doc.get('company_name', 'Drive')} - {new_status}",
+            headline=notif_title,
+            body_lines=[notif_msg],
+            link_path=notif_link,
+            cta_label='View Application Pipeline',
+            badge_text='Application Update',
+            badge_color='#059669' if new_status == 'Selected' else '#2563eb',
+        )
 
     flash(f"Status updated to '{new_status}' successfully", "success")
     return redirect(request.referrer or url_for('view_applications'))
@@ -4109,8 +4437,8 @@ def batch_status_update():
             {'$set': update_fields}
         )
 
+        target_apps = list(applications_collection.find({'_id': {'$in': obj_ids}}, {'student_id': 1, 'company_name': 1, 'job_role': 1}))
         if new_status == 'Selected':
-            target_apps = list(applications_collection.find({'_id': {'$in': obj_ids}}))
             for tapp in target_apps:
                 sid = tapp.get('student_id')
                 if sid:
@@ -4138,6 +4466,35 @@ def batch_status_update():
                         'created_at': now,
                         'type': 'placed_offer'
                     })
+            _notify_users_by_email(
+                user_ids=[t.get('student_id') for t in target_apps if t.get('student_id')],
+                subject=f"Congratulations! Placement Selection Update",
+                headline="Placement Offer Selected!",
+                body_lines=[
+                    "Congratulations! Your application status has been updated to Selected.",
+                    "Per placement policy, please check your dashboard within 48 hours to acknowledge your offer and review portal transition.",
+                ],
+                link_path='/student/dashboard',
+                cta_label='View Placement Offer',
+                badge_text='Placement Selection',
+                badge_color='#059669',
+                use_bcc=True,
+            )
+        else:
+            _notify_users_by_email(
+                user_ids=[t.get('student_id') for t in target_apps if t.get('student_id')],
+                subject=f"CBS Application Status Update: {new_status}",
+                headline=f"Application Stage Updated: {new_status}",
+                body_lines=[
+                    f"Your campus placement application status has been updated to '{new_status}'.",
+                    "Open Student Applications to check stage notes and confirm RSVP if shortlisted.",
+                ],
+                link_path='/student/applications',
+                cta_label='Check Application Status',
+                badge_text='Application Update',
+                badge_color='#2563eb',
+                use_bcc=True,
+            )
         flash(f"Updated {res.modified_count} application(s) to '{new_status}'.", "success")
     return redirect(request.referrer or url_for('view_applications'))
 
@@ -4246,6 +4603,17 @@ def bulk_advance_applications():
         })
     if notifs:
         notifications_collection.insert_many(notifs)
+        _notify_users_by_email(
+            user_ids=list(matched_user_ids),
+            subject=notif_title,
+            headline=notif_title,
+            body_lines=[notif_msg],
+            link_path='/student/applications',
+            cta_label='Open Application Pipeline',
+            badge_text='Application Update',
+            badge_color='#059669' if target_status == 'Selected' else '#2563eb',
+            use_bcc=True,
+        )
 
     flash(f"Batch Advancement Complete: Updated {result.modified_count} application(s) to '{target_status}'. Notified {len(matched_user_ids)} student(s).", "success")
     return redirect(request.referrer or url_for('view_applications'))
@@ -4674,6 +5042,17 @@ def send_external_notification():
         
         if notifications:
             notifications_collection.insert_many(notifications)
+            _notify_users_by_email(
+                user_ids=[n['user_id'] for n in notifications],
+                subject=f"CBS Alert: {title}",
+                headline=title,
+                body_lines=[message] if message else ["You have a new notice on the CBS 3i-cell Placement Portal."],
+                link_path=link,
+                cta_label='Open Notice',
+                badge_text='Placement Cell Notice',
+                badge_color='#2563eb',
+                use_bcc=True,
+            )
         
         return {'status': 'success', 'sent': len(notifications)}
     except Exception as e:

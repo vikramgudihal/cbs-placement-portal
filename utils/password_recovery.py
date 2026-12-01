@@ -65,6 +65,171 @@ def validate_new_password(password):
     return True, ""
 
 
+def _send_email_messages(messages, cfg=None):
+    """Send one or more EmailMessage objects over a single reused SMTP TLS/SSL session."""
+    cfg = cfg or get_smtp_config()
+    if not cfg.get("configured"):
+        return False, "SMTP credentials not configured."
+    if not messages:
+        return True, None
+
+    try:
+        context = ssl.create_default_context()
+        if cfg["port"] == 465:
+            with smtplib.SMTP_SSL(cfg["host"], cfg["port"], timeout=8, context=context) as server:
+                server.login(cfg["sender"], cfg["password"])
+                for msg in messages:
+                    server.send_message(msg)
+        else:
+            with smtplib.SMTP(cfg["host"], cfg["port"], timeout=8) as server:
+                server.ehlo()
+                server.starttls(context=context)
+                server.ehlo()
+                server.login(cfg["sender"], cfg["password"])
+                for msg in messages:
+                    server.send_message(msg)
+        return True, None
+    except Exception as exc:
+        return False, str(exc)
+
+
+def _build_branded_email_message(
+    cfg,
+    subject,
+    headline,
+    body_paragraphs,
+    to_addr,
+    bcc_addrs=None,
+    cta_label=None,
+    cta_url=None,
+    badge_text="CBS 3i-cell Update",
+    badge_color="#2563eb",
+):
+    """Build a crisp branded HTML + plain-text email safe against HTML injection."""
+    msg = EmailMessage()
+    msg["Subject"] = str(subject or "CBS 3i-cell Notification").strip()
+    msg["From"] = f"{cfg['from_name']} <{cfg['sender']}>"
+    msg["To"] = str(to_addr).strip()
+    if bcc_addrs:
+        msg["Bcc"] = ", ".join(bcc_addrs)
+
+    clean_lines = [str(p).strip() for p in (body_paragraphs or []) if str(p or "").strip()]
+    plain_parts = [str(headline or "").strip(), ""] + clean_lines
+    if cta_label and cta_url:
+        plain_parts.extend(["", f"{cta_label}: {cta_url}"])
+    plain_parts.extend(["", "Chetan Business School (CBS 3i-cell) Placement Portal"])
+    msg.set_content("\n".join(plain_parts))
+
+    safe_badge = html.escape(str(badge_text or "CBS 3i-cell Update"))
+    safe_headline = html.escape(str(headline or "Placement Cell Notification"))
+    safe_paras_html = "".join(
+        f'<p style="margin: 0 0 12px 0; font-size: 14px; color: #334155; line-height: 1.6;">{html.escape(line)}</p>'
+        for line in clean_lines
+    )
+    cta_html = ""
+    if cta_label and cta_url:
+        safe_cta = html.escape(str(cta_label))
+        safe_url = html.escape(str(cta_url), quote=True)
+        cta_html = (
+            f'<div style="text-align: center; margin: 20px 0 8px 0;">'
+            f'<a href="{safe_url}" style="display: inline-block; background: {badge_color}; color: #ffffff; '
+            f'text-decoration: none; font-weight: 700; padding: 11px 22px; border-radius: 10px; font-size: 14px;">'
+            f'{safe_cta}</a></div>'
+        )
+
+    msg.add_alternative(
+        f"""
+        <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; color: #0f172a; background: #ffffff;">
+          <div style="background: linear-gradient(135deg, #0f172a, {badge_color}); padding: 20px 24px; color: #ffffff;">
+            <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.9;">{safe_badge}</div>
+            <h2 style="margin: 6px 0 0 0; font-size: 19px; font-weight: 800;">{safe_headline}</h2>
+          </div>
+          <div style="padding: 22px 24px;">
+            {safe_paras_html}
+            {cta_html}
+            <p style="margin: 18px 0 0 0; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 12px; line-height: 1.5;">
+              Official automated notice from Chetan Business School (CBS 3i-cell) Placement Portal.
+            </p>
+          </div>
+        </div>
+        """,
+        subtype="html",
+    )
+    return msg
+
+
+def send_portal_email(
+    to_emails,
+    subject,
+    headline,
+    body_paragraphs,
+    cta_label=None,
+    cta_url=None,
+    badge_text="CBS 3i-cell Update",
+    badge_color="#2563eb",
+    use_bcc=False,
+    bcc_chunk_size=45,
+):
+    """Send single or fast BCC-batched portal notification emails using configured SMTP."""
+    cfg = get_smtp_config()
+    if not cfg["configured"]:
+        return False, "SMTP credentials not configured."
+
+    if isinstance(to_emails, str):
+        raw_list = [to_emails]
+    else:
+        raw_list = list(to_emails or [])
+
+    recipients = []
+    seen = set()
+    for addr in raw_list:
+        cleaned = str(addr or "").strip()
+        lowered = cleaned.lower()
+        if cleaned and "@" in cleaned and lowered not in seen:
+            seen.add(lowered)
+            recipients.append(cleaned)
+
+    if not recipients:
+        return False, "No valid recipient email addresses."
+
+    messages = []
+    if use_bcc and len(recipients) > 1:
+        chunk_size = max(1, int(bcc_chunk_size))
+        for i in range(0, len(recipients), chunk_size):
+            batch = recipients[i : i + chunk_size]
+            messages.append(
+                _build_branded_email_message(
+                    cfg=cfg,
+                    subject=subject,
+                    headline=headline,
+                    body_paragraphs=body_paragraphs,
+                    to_addr=cfg["sender"],
+                    bcc_addrs=batch,
+                    cta_label=cta_label,
+                    cta_url=cta_url,
+                    badge_text=badge_text,
+                    badge_color=badge_color,
+                )
+            )
+    else:
+        for addr in recipients:
+            messages.append(
+                _build_branded_email_message(
+                    cfg=cfg,
+                    subject=subject,
+                    headline=headline,
+                    body_paragraphs=body_paragraphs,
+                    to_addr=addr,
+                    cta_label=cta_label,
+                    cta_url=cta_url,
+                    badge_text=badge_text,
+                    badge_color=badge_color,
+                )
+            )
+
+    return _send_email_messages(messages, cfg)
+
+
 def send_recovery_email(to_email, user_name, otp_code, reset_link, validity_minutes=10):
     """
     Send password recovery OTP + single-use reset link over SMTP TLS/SSL.
@@ -123,19 +288,4 @@ def send_recovery_email(to_email, user_name, otp_code, reset_link, validity_minu
         subtype="html",
     )
 
-    try:
-        context = ssl.create_default_context()
-        if cfg["port"] == 465:
-            with smtplib.SMTP_SSL(cfg["host"], cfg["port"], timeout=10, context=context) as server:
-                server.login(cfg["sender"], cfg["password"])
-                server.send_message(msg)
-        else:
-            with smtplib.SMTP(cfg["host"], cfg["port"], timeout=10) as server:
-                server.ehlo()
-                server.starttls(context=context)
-                server.ehlo()
-                server.login(cfg["sender"], cfg["password"])
-                server.send_message(msg)
-        return True, None
-    except Exception as exc:
-        return False, str(exc)
+    return _send_email_messages([msg], cfg)

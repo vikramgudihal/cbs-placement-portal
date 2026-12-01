@@ -1197,5 +1197,100 @@ class TestUserFixes(unittest.TestCase):
             app_mod.app.config['TESTING'] = prev_testing
             app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
 
+    def test_email_notifications_and_reduced_motion_loader_fix(self):
+        """Verify email dispatch on registration, approval, drive/circular updates (BCC batch), and reduced-motion spinner fix."""
+        from unittest.mock import patch
+        from bson import ObjectId
+        import app as app_mod
+        from utils.password_recovery import send_portal_email
+
+        # 1. Verify prefers-reduced-motion in app-layout.css does not spin loaders at 0.01ms
+        with open('static/css/app-layout.css', encoding='utf-8') as f:
+            app_css = f.read()
+        self.assertIn('*:not(.marquee-row):not(.floating-pill-stat):not(.ph-spin)', app_css)
+        self.assertNotIn('animation-duration: 0.01ms !important;', app_css)
+
+        # 2. Verify BCC batching builds single reused-session messages per chunk cleanly
+        captured_batches = []
+        def fake_send_msgs(messages, cfg=None):
+            captured_batches.extend(messages)
+            return True, None
+
+        with patch.dict(os.environ, {'SMTP_USER': 'cbs3icell@gmail.com', 'SMTP_PASSWORD': 'app-password-16'}), \
+             patch('utils.password_recovery._send_email_messages', side_effect=fake_send_msgs):
+            ok, err = send_portal_email(
+                to_emails=[f'stu{i}@cbs.edu' for i in range(6)],
+                subject='New Placement Drive: Deloitte',
+                headline='Drive Published: Deloitte',
+                body_paragraphs=['Role: Consulting Analyst'],
+                cta_label='View Drive',
+                cta_url='https://cbs.vercel.app/student/jobs',
+                use_bcc=True,
+                bcc_chunk_size=4,
+            )
+            self.assertTrue(ok)
+            self.assertIsNone(err)
+            self.assertEqual(len(captured_batches), 2)
+            self.assertIn('stu0@cbs.edu', captured_batches[0]['Bcc'])
+            self.assertIn('stu4@cbs.edu', captured_batches[1]['Bcc'])
+
+        # 3. Verify Signup -> Super Admin email & Approve -> Student email trigger end-to-end
+        prev_testing = app_mod.app.config.get('TESTING')
+        prev_csrf = app_mod.app.config.get('WTF_CSRF_ENABLED')
+        prev_email_test = app_mod.app.config.get('ENABLE_EMAIL_IN_TESTS')
+        prev_limiter = app_mod.limiter.enabled
+        app_mod.app.config['TESTING'] = True
+        app_mod.app.config['WTF_CSRF_ENABLED'] = False
+        app_mod.app.config['ENABLE_EMAIL_IN_TESTS'] = True
+        app_mod.limiter.enabled = False
+
+        test_email = 'email.notify.student@gmail.com'
+        test_roll = 'P02DR25S999888'
+        sent_events = []
+        def capture_send_portal(to_emails, subject, headline, body_paragraphs, **kwargs):
+            sent_events.append({'to': list(to_emails), 'subject': subject, 'headline': headline, 'bcc': kwargs.get('use_bcc')})
+            return True, None
+
+        app_mod.users_collection.delete_many({'email': test_email})
+        app_mod.students_collection.delete_many({'student_id': test_roll})
+        try:
+            with patch.dict(os.environ, {'SMTP_USER': 'cbs3icell@gmail.com', 'SMTP_PASSWORD': 'app-password-16'}), \
+                 patch.object(app_mod, 'send_portal_email', side_effect=capture_send_portal):
+                client = app_mod.app.test_client()
+
+                # Student registers -> Super Admins emailed
+                s_res = client.post('/signup', data={
+                    'role': 'student',
+                    'name': 'Notify Test Student',
+                    'email': test_email,
+                    'roll_no': test_roll,
+                    'password': 'Cbs#Notify2026!'
+                }, follow_redirects=False)
+                self.assertEqual(s_res.status_code, 302)
+                self.assertTrue(any('New Student Registration' in e['subject'] for e in sent_events))
+
+                created_user = app_mod.users_collection.find_one({'email': test_email})
+                self.assertIsNotNone(created_user)
+
+                # Super Admin approves -> Student receives approval email
+                with client.session_transaction() as sess:
+                    sess['user_id'] = str(ObjectId())
+                    sess['role'] = 'admin'
+                    sess['admin_level'] = 'super_admin'
+                    sess['email'] = 'arunkumarrajput@gmail.com'
+                sent_events.clear()
+                app_res = client.post(f"/admin/approve-user/{created_user['_id']}", follow_redirects=False)
+                self.assertEqual(app_res.status_code, 302)
+                self.assertTrue(any(test_email in e['to'] and 'Approved' in e['subject'] for e in sent_events))
+
+            print("[PASS] Registration, Approval, BCC batch email notifications & reduced-motion spinner fix verified.")
+        finally:
+            app_mod.users_collection.delete_many({'email': test_email})
+            app_mod.students_collection.delete_many({'student_id': test_roll})
+            app_mod.app.config['TESTING'] = prev_testing
+            app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
+            app_mod.app.config['ENABLE_EMAIL_IN_TESTS'] = prev_email_test
+            app_mod.limiter.enabled = prev_limiter
+
 if __name__ == '__main__':
     unittest.main()
