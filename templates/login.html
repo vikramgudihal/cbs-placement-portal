@@ -871,9 +871,16 @@
 
       <!-- Brand Header -->
       <div class="showcase-top-brand">
-        <div class="showcase-chip">
-          <i class="ph-bold ph-shield-check"></i>
-          <span>Official University Placement Gateway</span>
+        <div style="display: flex; align-items: center; gap: 0.85rem; margin-bottom: 1rem;">
+          <img
+            src="{{ url_for('static', filename='images/cbs_official_seal.png') }}?v={{ asset_version }}"
+            alt="Chetan Business School Official Logo"
+            style="width: 54px; height: 54px; border-radius: 50%; object-fit: contain; background: #ffffff; padding: 2px; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.25); flex-shrink: 0;"
+          />
+          <div class="showcase-chip" style="margin-bottom: 0;">
+            <i class="ph-bold ph-shield-check"></i>
+            <span>Chetan Business School &bull; Official Placement Gateway</span>
+          </div>
         </div>
         <h2 class="showcase-heading">
           Launch Your <br />
@@ -925,8 +932,17 @@
           </a>
         </div>
         <div class="form-panel-header">
-          <h1 class="form-panel-title">Welcome Back</h1>
-          <p class="form-panel-sub">Sign in to access your placement dashboard</p>
+          <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;">
+            <img
+              src="{{ url_for('static', filename='images/cbs_official_seal.png') }}?v={{ asset_version }}"
+              alt="Chetan Business School Logo"
+              style="width: 44px; height: 44px; border-radius: 50%; object-fit: contain; background: #ffffff; border: 1px solid #cbd5e1; padding: 1px; flex-shrink: 0;"
+            />
+            <div>
+              <h1 class="form-panel-title" style="margin: 0;">Welcome Back</h1>
+              <p class="form-panel-sub" style="margin: 0.15rem 0 0 0;">Chetan Business School &bull; Sign in to your placement portal</p>
+            </div>
+          </div>
         </div>
 
         {% if pending_approval %}
@@ -978,19 +994,19 @@
             <span>Please select whether you are logging in as Student or Admin / Faculty.</span>
           </div>
 
-          <!-- Email Input -->
+          <!-- Email / Username Input -->
           <div class="modern-input-group">
-            <label for="email" class="modern-input-label">Email Address</label>
+            <label for="email" class="modern-input-label">Email Address, Username (GUEST), or Roll No</label>
             <div class="modern-input-shell">
               <i class="ph ph-envelope prefix-icon"></i>
               <input
-                type="email"
+                type="text"
                 id="email"
                 name="email"
                 required
-                placeholder="fullname.mca@gmail.com"
+                placeholder="fullname.mca@gmail.com, Roll No, or GUEST"
                 class="modern-input-field"
-                autocomplete="email"
+                autocomplete="username"
               />
             </div>
           </div>
@@ -1037,6 +1053,10 @@
       <div class="form-bottom-switch">
         Don't have an account? <a href="{{ url_for('signup') }}">Register as Candidate</a>
       </div>
+      <div style="margin-top: 0.75rem; padding: 0.65rem 0.9rem; border-radius: 12px; background: var(--surface-input); border: 1px dashed var(--border); text-align: center; font-size: 0.78rem; color: var(--text-muted); line-height: 1.45;">
+        <i class="ph-bold ph-eye" style="color: var(--primary);"></i>
+        <strong>Guest / Reviewer Preview:</strong> Select <strong>Student</strong> &bull; ID: <code>GUEST</code> &bull; Password: <code>Guest@123</code>
+      </div>
       <div style="text-align: center; margin-top: 0.85rem; font-size: 0.76rem; color: var(--text-muted); display: flex; flex-wrap: wrap; justify-content: center; gap: 0.45rem 0.9rem;">
         <a href="{{ url_for('privacy_policy') }}" style="color: var(--text-muted); text-decoration: underline;">Privacy</a>
         <a href="{{ url_for('terms_of_service') }}" style="color: var(--text-muted); text-decoration: underline;">Terms</a>
@@ -1070,7 +1090,7 @@
       if (emailField) {
         emailField.placeholder = btn.dataset.role === 'admin'
           ? 'admin@cbs.edu or faculty email'
-          : 'fullname.mca@gmail.com or Roll No';
+          : 'fullname.mca@gmail.com, Roll No, or GUEST';
       }
     });
   });

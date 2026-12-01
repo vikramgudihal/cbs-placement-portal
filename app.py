@@ -313,7 +313,78 @@ def sync_production_credentials_on_boot():
     except Exception as e:
         app.logger.warning(f"Credentials boot sync warning: {e}")
 
+def ensure_guest_demo_account():
+    """Ensure the read-only GUEST student showcase account (GUEST / Guest@123) exists cleanly."""
+    try:
+        from utils.auth import hash_password, verify_password
+        now = datetime.datetime.now()
+        guest_email = 'guest@cbs.edu'
+        guest_user = users_collection.find_one({'email': guest_email})
+        if not guest_user:
+            res = users_collection.insert_one({
+                'email': guest_email,
+                'username': 'GUEST',
+                'password': hash_password('Guest@123'),
+                'role': 'student',
+                'name': 'CBS Guest Preview',
+                'is_approved': True,
+                'profile_completed': True,
+                'is_guest': True,
+                'cred_version': 2,
+                'created_at': now,
+                'last_login': now,
+            })
+            guest_uid = res.inserted_id
+        else:
+            guest_uid = guest_user['_id']
+            updates = {}
+            if not verify_password(guest_user.get('password', ''), 'Guest@123'):
+                updates['password'] = hash_password('Guest@123')
+            if not guest_user.get('is_approved'):
+                updates['is_approved'] = True
+            if not guest_user.get('profile_completed'):
+                updates['profile_completed'] = True
+            if not guest_user.get('is_guest'):
+                updates['is_guest'] = True
+            if (guest_user.get('username') or '').upper() != 'GUEST':
+                updates['username'] = 'GUEST'
+            if updates:
+                users_collection.update_one({'_id': guest_uid}, {'$set': updates})
+
+        existing_st = students_collection.find_one({'user_id': guest_uid})
+        if not existing_st:
+            students_collection.insert_one({
+                'user_id': guest_uid,
+                'student_id': 'GUEST',
+                'name': 'CBS Guest Preview',
+                'email': guest_email,
+                'branch': 'MCA / MBA',
+                'cgpa': 8.6,
+                'tenth_percent': 86.0,
+                'twelfth_percent': 84.5,
+                'ug_percent': 81.2,
+                'backlogs': 0,
+                'skills': ['Business Analytics', 'Python', 'SQL', 'Financial Modeling', 'Communication'],
+                'projects': [
+                    {
+                        'title': 'Campus Placement Analytics Showcase',
+                        'description': 'Read-only preview portfolio illustrating CBS 3i-cell student readiness.',
+                    }
+                ],
+                'is_verified': True,
+                'is_active': True,
+                'is_guest': True,
+                'placement_status': 'Active',
+                'created_at': now,
+            })
+        return users_collection.find_one({'_id': guest_uid})
+    except Exception as ge:
+        app.logger.warning(f"Guest preview account sync warning: {ge}")
+        return None
+
+
 sync_production_credentials_on_boot()
+ensure_guest_demo_account()
 
 # --- HELPER: SECURE RESUME VALIDATION & STORAGE ---
 MAX_RESUME_SIZE = 5 * 1024 * 1024 # 5 MB Strict Limit
@@ -631,6 +702,26 @@ def internal_server_error(e):
 
 # --- CONTEXT PROCESSORS & MIDDLEWARE ---
 @app.before_request
+def guard_guest_readonly_mode():
+    """Keep the shared GUEST demo account strictly read-only on all mutating requests."""
+    if 'user_id' in session and session.get('is_guest'):
+        if request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
+            if request.endpoint in ('logout',):
+                return None
+            msg = "GUEST Preview Mode is read-only. Create your student account to submit or edit records."
+            is_ajax = (
+                request.path.startswith('/api/')
+                or request.is_json
+                or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+            )
+            if is_ajax:
+                return jsonify({'success': False, 'error': msg}), 403
+            flash(msg, "warning")
+            target = request.referrer or (url_for('student_dashboard') if session.get('role') == 'student' else url_for('home'))
+            return redirect(target)
+    return None
+
+@app.before_request
 def enforce_mandatory_student_onboarding():
     """
     Enforces that approved students MUST complete their profile before accessing any
@@ -773,7 +864,9 @@ def login_post():
     # 2. Support common role-scoped aliases / student roll number if not found directly
     if not user:
         if selected_role == 'student':
-            if email in ['vikram@cbs.edu', 'vikram.patel@cbs.edu', 'vikram']:
+            if email in ['guest', 'guest@cbs.edu'] or raw_identifier.upper() == 'GUEST':
+                user = users_collection.find_one({'email': 'guest@cbs.edu'}) or ensure_guest_demo_account()
+            elif email in ['vikram@cbs.edu', 'vikram.patel@cbs.edu', 'vikram']:
                 user = users_collection.find_one({'email': 'student@cbs.edu'})
             else:
                 # Support login via University Roll Number / Student ID (e.g. 22BCSE101 or P02DR25S126001)
@@ -843,6 +936,7 @@ def login_post():
         session['user_id'] = str(user['_id'])
         session['role'] = user['role']
         session['email'] = user['email']
+        session['is_guest'] = bool(user.get('is_guest') or (user.get('email') or '').lower() == 'guest@cbs.edu')
         session['admin_level'] = user.get('admin_level', None)  # For admin hierarchy
         session['profile_photo_id'] = str(user['profile_photo_id']) if user.get('profile_photo_id') else ''
         
@@ -1533,6 +1627,9 @@ def forgot_password():
 
         if user:
             target_email = (user.get('email') or '').strip().lower()
+            if user.get('is_guest') or target_email == 'guest@cbs.edu':
+                flash("GUEST preview account password is fixed and cannot be reset.", "warning")
+                return redirect(url_for('login'))
             user_name = user.get('name') or user.get('full_name') or target_email
 
             # Primary Path: Instant Self-Service Email OTP + Reset Link

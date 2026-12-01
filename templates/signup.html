@@ -596,9 +596,16 @@
 
       <!-- Brand Header -->
       <div class="showcase-top-brand">
-        <div class="showcase-chip">
-          <i class="ph-bold ph-user-plus"></i>
-          <span>Placement Ecosystem Onboarding</span>
+        <div style="display: flex; align-items: center; gap: 0.85rem; margin-bottom: 1rem;">
+          <img
+            src="{{ url_for('static', filename='images/cbs_official_seal.png') }}?v={{ asset_version }}"
+            alt="Chetan Business School Official Logo"
+            style="width: 54px; height: 54px; border-radius: 50%; object-fit: contain; background: #ffffff; padding: 2px; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.25); flex-shrink: 0;"
+          />
+          <div class="showcase-chip" style="margin-bottom: 0;">
+            <i class="ph-bold ph-user-plus"></i>
+            <span>Chetan Business School &bull; Placement Onboarding</span>
+          </div>
         </div>
         <h2 class="showcase-heading">
           Unlock Your <br />
@@ -649,8 +656,17 @@
           </a>
         </div>
         <div class="form-panel-header">
-          <h1 class="form-panel-title">Create Account</h1>
-          <p class="form-panel-sub">Join the Chetan Business School placement network</p>
+          <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.45rem;">
+            <img
+              src="{{ url_for('static', filename='images/cbs_official_seal.png') }}?v={{ asset_version }}"
+              alt="Chetan Business School Logo"
+              style="width: 44px; height: 44px; border-radius: 50%; object-fit: contain; background: #ffffff; border: 1px solid #cbd5e1; padding: 1px; flex-shrink: 0;"
+            />
+            <div>
+              <h1 class="form-panel-title" style="margin: 0;">Create Account</h1>
+              <p class="form-panel-sub" style="margin: 0.15rem 0 0 0;">Join the Chetan Business School placement network</p>
+            </div>
+          </div>
         </div>
 
         <!-- Form -->

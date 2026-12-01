@@ -1355,5 +1355,72 @@ class TestUserFixes(unittest.TestCase):
             app_mod.app.config['ENABLE_EMAIL_IN_TESTS'] = prev_email_test
             app_mod.limiter.enabled = prev_limiter
 
+    def test_official_cbs_seal_and_guest_readonly_account(self):
+        """Verify Official CBS Seal placement on Landing/Navbar/Auth, 3i-cell crest in Dashboard, and read-only GUEST / Guest@123 login."""
+        import app as app_mod
+        seal_path = os.path.join('static', 'images', 'cbs_official_seal.png')
+        self.assertTrue(os.path.isfile(seal_path), "cbs_official_seal.png must exist in static/images/")
+
+        # Public & Auth pages showcase Official CBS Seal while keeping 3i-cell crest for Dashboard
+        for tpl in ('landing.html', 'base.html', 'login.html', 'signup.html', 'forgot_password.html', 'reset_password.html'):
+            with open(os.path.join('templates', tpl), 'r', encoding='utf-8') as f:
+                content = f.read()
+            self.assertIn('cbs_official_seal.png', content, f"{tpl} must render Official CBS Seal")
+        with open(os.path.join('templates', 'base.html'), 'r', encoding='utf-8') as f:
+            base_html = f.read()
+        self.assertIn('logo_crest.png', base_html, "Logged-in dashboard sidebar/topbar must retain 3i-cell crest")
+
+        with open(os.path.join('templates', 'login.html'), 'r', encoding='utf-8') as f:
+            login_html = f.read()
+        self.assertNotIn('type="email"\n                id="email"', login_html)
+        self.assertIn('GUEST', login_html)
+
+        prev_testing = app_mod.app.config.get('TESTING')
+        prev_csrf = app_mod.app.config.get('WTF_CSRF_ENABLED')
+        prev_limiter = app_mod.limiter.enabled
+        app_mod.app.config['TESTING'] = True
+        app_mod.app.config['WTF_CSRF_ENABLED'] = False
+        app_mod.limiter.enabled = False
+        try:
+            client = app_mod.app.test_client()
+            landing_res = client.get('/')
+            self.assertEqual(landing_res.status_code, 200)
+            self.assertIn(b'cbs_official_seal.png', landing_res.data)
+
+            # Log in directly with username GUEST and password Guest@123
+            login_res = client.post('/login', data={
+                'role': 'student',
+                'email': 'GUEST',
+                'password': 'Guest@123'
+            }, follow_redirects=False)
+            self.assertEqual(login_res.status_code, 302)
+            self.assertIn('/student/dashboard', login_res.headers.get('Location', ''))
+
+            # Dashboard renders cleanly with Guest Preview banner
+            dash_res = client.get('/student/dashboard')
+            self.assertEqual(dash_res.status_code, 200)
+            self.assertIn(b'GUEST Read-Only Preview Mode', dash_res.data)
+
+            # Mutating POST endpoints must be blocked cleanly in Guest Read-Only mode
+            prof_post = client.post('/student/profile', data={'name': 'Tamper Attempt'}, follow_redirects=True)
+            self.assertEqual(prof_post.status_code, 200)
+            self.assertIn(b'read-only', prof_post.data.lower())
+
+            api_post = client.post('/api/push/subscribe', json={'endpoint': 'https://example.com'}, follow_redirects=False)
+            self.assertEqual(api_post.status_code, 403)
+
+            # Guest password reset must also be blocked
+            forgot_res = client.post('/forgot-password', data={'email': 'GUEST', 'recovery_method': 'admin_desk'}, follow_redirects=True)
+            self.assertIn(b'fixed', forgot_res.data.lower())
+
+            # Logout must still work cleanly
+            out_res = client.get('/logout', follow_redirects=False)
+            self.assertEqual(out_res.status_code, 302)
+            print("[PASS] Official CBS Seal placement, 3i-cell dashboard branding, and GUEST / Guest@123 read-only login verified.")
+        finally:
+            app_mod.app.config['TESTING'] = prev_testing
+            app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
+            app_mod.limiter.enabled = prev_limiter
+
 if __name__ == '__main__':
     unittest.main()

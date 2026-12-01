@@ -202,14 +202,14 @@
     <!-- AUTH / PUBLIC NAVBAR                                   -->
     <!-- ══════════════════════════════════════════════════════ -->
     <nav class="auth-navbar-bar" style="display:flex; justify-content:space-between; align-items:center; padding:0 1.5rem;">
-      <a href="/" style="display:flex; align-items:center; gap:0.6rem; text-decoration:none; white-space:nowrap; flex-shrink:0;">
+      <a href="/" style="display:flex; align-items:center; gap:0.65rem; text-decoration:none; white-space:nowrap; flex-shrink:0;">
         <img
-          src="{{ url_for('static', filename='images/logo_crest.png') }}?v={{ asset_version }}"
-          alt="Logo"
-          style="height:34px; width:34px; object-fit:contain; border-radius:8px; flex-shrink:0;"
-          onerror="this.src='{{ url_for('static', filename='images/logo1.png') }}'"
+          src="{{ url_for('static', filename='images/cbs_official_seal.png') }}?v={{ asset_version }}"
+          alt="Chetan Business School Official Logo"
+          style="height:38px; width:38px; object-fit:contain; border-radius:50%; background:#ffffff; padding:1px; box-shadow:0 2px 6px rgba(15,23,42,0.12); flex-shrink:0;"
+          onerror="this.src='{{ url_for('static', filename='images/logo_crest.png') }}'"
         />
-        <span class="auth-brand-title" style="font-size:1.15rem; font-weight:800; color:var(--text-main); white-space:nowrap;">
+        <span class="auth-brand-title" style="font-size:1.12rem; font-weight:800; color:var(--text-main); white-space:nowrap;">
           CBS <span style="background:var(--grad-primary); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;">3i-cell</span>
         </span>
       </a>
@@ -500,6 +500,15 @@
 
       <!-- Page Content -->
       <main class="{% if is_logged_in and not is_auth_page %}app-content{% else %}auth-page-container{% endif %}">
+        {% if session.get('is_guest') and is_logged_in and not is_auth_page %}
+        <div role="status" style="margin-bottom: 1rem; padding: 0.7rem 1rem; border-radius: 12px; background: linear-gradient(135deg, #eff6ff, #dbeafe); border: 1px solid #93c5fd; color: #1e3a8a; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.84rem; font-weight: 600;">
+          <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <i class="ph-bold ph-eye" style="font-size: 1.05rem; color: #2563eb;"></i>
+            <span><strong>GUEST Read-Only Preview Mode</strong> — You can explore the Student Portal freely; editing, uploading, and submitting are disabled.</span>
+          </div>
+          <a href="{{ url_for('signup') }}" style="color: #1d4ed8; font-weight: 800; text-decoration: underline; white-space: nowrap;">Create Student Account &rarr;</a>
+        </div>
+        {% endif %}
         <!-- Flash Messages -->
         {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
