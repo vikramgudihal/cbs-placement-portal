@@ -93,6 +93,73 @@ def _send_email_messages(messages, cfg=None):
         return False, str(exc)
 
 
+def _get_portal_logo_bytes():
+    """Load compact CBS 3i-cell portal PNG logo bytes once for inline CID email embedding."""
+    if hasattr(_get_portal_logo_bytes, "_cached"):
+        return _get_portal_logo_bytes._cached
+    root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for rel_path in (
+        os.path.join("static", "images", "logo-192.png"),
+        os.path.join("static", "images", "logo_crest.png"),
+    ):
+        full_path = os.path.join(root_dir, rel_path)
+        if os.path.isfile(full_path):
+            try:
+                with open(full_path, "rb") as f:
+                    data = f.read()
+                if data:
+                    _get_portal_logo_bytes._cached = data
+                    return data
+            except Exception:
+                continue
+    _get_portal_logo_bytes._cached = None
+    return None
+
+
+def _build_email_header_html(badge_text, headline, badge_color="#2563eb", has_logo=True):
+    """Render shared CBS 3i-cell branded email header with embedded inline logo."""
+    safe_badge = html.escape(str(badge_text or "CBS 3i-cell Update"))
+    safe_headline = html.escape(str(headline or "Placement Cell Notification"))
+    logo_cell = ""
+    if has_logo:
+        logo_cell = (
+            '<td style="width: 54px; vertical-align: middle; padding-right: 12px;">'
+            '<div style="width: 46px; height: 46px; background: #ffffff; border-radius: 12px; padding: 4px; box-sizing: border-box; text-align: center;">'
+            '<img src="cid:cbs_portal_logo" alt="CBS 3i-cell" width="38" height="38" '
+            'style="display: block; width: 38px; height: 38px; object-fit: contain; border-radius: 8px; margin: 0 auto;" />'
+            "</div></td>"
+        )
+    return (
+        f'<div style="background: linear-gradient(135deg, #0f172a, {badge_color}); padding: 18px 22px; color: #ffffff;">'
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse: collapse;">'
+        f"<tr>{logo_cell}"
+        '<td style="vertical-align: middle;">'
+        f'<div style="font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.92; color: #dbeafe;">{safe_badge}</div>'
+        f'<h2 style="margin: 4px 0 0 0; font-size: 19px; font-weight: 800; color: #ffffff; line-height: 1.25;">{safe_headline}</h2>'
+        "</td></tr></table></div>"
+    )
+
+
+def _attach_html_with_logo(msg, html_body, logo_bytes):
+    """Attach HTML body and optional inline CID logo cleanly (RFC-compliant related part)."""
+    msg.add_alternative(html_body, subtype="html")
+    if logo_bytes:
+        try:
+            payload = msg.get_payload()
+            html_part = payload[-1] if isinstance(payload, list) and payload else None
+            if html_part is not None:
+                html_part.add_related(
+                    logo_bytes,
+                    maintype="image",
+                    subtype="png",
+                    cid="cbs_portal_logo",
+                    filename="cbs-3icell-logo.png",
+                    disposition="inline",
+                )
+        except Exception:
+            pass
+
+
 def _build_branded_email_message(
     cfg,
     subject,
@@ -120,8 +187,8 @@ def _build_branded_email_message(
     plain_parts.extend(["", "Chetan Business School (CBS 3i-cell) Placement Portal"])
     msg.set_content("\n".join(plain_parts))
 
-    safe_badge = html.escape(str(badge_text or "CBS 3i-cell Update"))
-    safe_headline = html.escape(str(headline or "Placement Cell Notification"))
+    logo_bytes = _get_portal_logo_bytes()
+    header_html = _build_email_header_html(badge_text, headline, badge_color=badge_color, has_logo=bool(logo_bytes))
     safe_paras_html = "".join(
         f'<p style="margin: 0 0 12px 0; font-size: 14px; color: #334155; line-height: 1.6;">{html.escape(line)}</p>'
         for line in clean_lines
@@ -137,24 +204,17 @@ def _build_branded_email_message(
             f'{safe_cta}</a></div>'
         )
 
-    msg.add_alternative(
-        f"""
-        <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; color: #0f172a; background: #ffffff;">
-          <div style="background: linear-gradient(135deg, #0f172a, {badge_color}); padding: 20px 24px; color: #ffffff;">
-            <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.9;">{safe_badge}</div>
-            <h2 style="margin: 6px 0 0 0; font-size: 19px; font-weight: 800;">{safe_headline}</h2>
-          </div>
-          <div style="padding: 22px 24px;">
-            {safe_paras_html}
-            {cta_html}
-            <p style="margin: 18px 0 0 0; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 12px; line-height: 1.5;">
-              Official automated notice from Chetan Business School (CBS 3i-cell) Placement Portal.
-            </p>
-          </div>
-        </div>
-        """,
-        subtype="html",
+    html_body = (
+        '<div style="font-family: \'Segoe UI\', Arial, sans-serif; max-width: 560px; margin: 0 auto; '
+        'border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; color: #0f172a; background: #ffffff;">'
+        f"{header_html}"
+        '<div style="padding: 22px 24px;">'
+        f"{safe_paras_html}{cta_html}"
+        '<p style="margin: 18px 0 0 0; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 12px; line-height: 1.5;">'
+        "Official automated notice from Chetan Business School (CBS 3i-cell) Placement Portal."
+        "</p></div></div>"
     )
+    _attach_html_with_logo(msg, html_body, logo_bytes)
     return msg
 
 
@@ -260,32 +320,34 @@ def send_recovery_email(to_email, user_name, otp_code, reset_link, validity_minu
         f"Never share this code with anyone.\n"
     )
 
-    msg.add_alternative(
-        f"""
-        <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; color: #0f172a;">
-          <div style="background: linear-gradient(135deg, #1e3a8a, #2563eb); padding: 20px 24px; color: #ffffff;">
-            <div style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.9;">Chetan Business School &bull; 3i-cell</div>
-            <h2 style="margin: 6px 0 0 0; font-size: 20px; font-weight: 800;">Password Recovery Request</h2>
-          </div>
-          <div style="padding: 24px;">
-            <p style="margin: 0 0 14px 0; font-size: 15px;">Hello <strong>{safe_name}</strong>,</p>
-            <p style="margin: 0 0 18px 0; font-size: 14px; color: #475569; line-height: 1.55;">
-              Use the 6-digit One-Time Verification Code below on the Forgot Password page (expires in <strong>{validity_minutes} minutes</strong>):
-            </p>
-            <div style="text-align: center; margin: 18px 0; padding: 16px; background: #eff6ff; border: 1.5px dashed #3b82f6; border-radius: 12px;">
-              <div style="font-size: 32px; font-weight: 900; letter-spacing: 8px; color: #1d4ed8; font-family: monospace;">{otp_code}</div>
-            </div>
-            <p style="margin: 18px 0 14px 0; font-size: 14px; color: #475569;">Or click the button below for 1-click recovery:</p>
-            <div style="text-align: center; margin-bottom: 20px;">
-              <a href="{reset_link}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; font-weight: 700; padding: 12px 24px; border-radius: 10px; font-size: 14px;">Reset Password Securely</a>
-            </div>
-            <p style="margin: 0; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 14px; line-height: 1.5;">
-              Security Notice: Never share this code or link with anyone. If you didn&rsquo;t request this, you can safely ignore this message.
-            </p>
-          </div>
-        </div>
-        """,
-        subtype="html",
+    logo_bytes = _get_portal_logo_bytes()
+    header_html = _build_email_header_html(
+        "Chetan Business School • 3i-cell",
+        "Password Recovery Request",
+        badge_color="#2563eb",
+        has_logo=bool(logo_bytes),
     )
+    safe_reset_url = html.escape(str(reset_link), quote=True)
+    html_body = (
+        '<div style="font-family: \'Segoe UI\', Arial, sans-serif; max-width: 560px; margin: 0 auto; '
+        'border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; color: #0f172a; background: #ffffff;">'
+        f"{header_html}"
+        '<div style="padding: 24px;">'
+        f'<p style="margin: 0 0 14px 0; font-size: 15px;">Hello <strong>{safe_name}</strong>,</p>'
+        '<p style="margin: 0 0 18px 0; font-size: 14px; color: #475569; line-height: 1.55;">'
+        f"Use the 6-digit One-Time Verification Code below on the Forgot Password page (expires in <strong>{validity_minutes} minutes</strong>):"
+        "</p>"
+        '<div style="text-align: center; margin: 18px 0; padding: 16px; background: #eff6ff; border: 1.5px dashed #3b82f6; border-radius: 12px;">'
+        f'<div style="font-size: 32px; font-weight: 900; letter-spacing: 8px; color: #1d4ed8; font-family: monospace;">{otp_code}</div>'
+        "</div>"
+        '<p style="margin: 18px 0 14px 0; font-size: 14px; color: #475569;">Or click the button below for 1-click recovery:</p>'
+        '<div style="text-align: center; margin-bottom: 20px;">'
+        f'<a href="{safe_reset_url}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; font-weight: 700; padding: 12px 24px; border-radius: 10px; font-size: 14px;">Reset Password Securely</a>'
+        "</div>"
+        '<p style="margin: 0; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 14px; line-height: 1.5;">'
+        "Security Notice: Never share this code or link with anyone. If you didn&rsquo;t request this, you can safely ignore this message."
+        "</p></div></div>"
+    )
+    _attach_html_with_logo(msg, html_body, logo_bytes)
 
     return _send_email_messages([msg], cfg)

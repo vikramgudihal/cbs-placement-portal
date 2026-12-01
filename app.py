@@ -1052,6 +1052,7 @@ def complete_profile():
             
             # Update User Status & Name
             was_approved = user.get('is_approved', False) if user else False
+            was_completed = bool(user.get('profile_completed', False)) if user else False
             user_set = {
                 'name': name, # Sync name
                 'profile_completed': True, 
@@ -1063,6 +1064,22 @@ def complete_profile():
                 {'_id': ObjectId(session['user_id'])},
                 {'$set': user_set}
             )
+
+            if not was_completed and user and user.get('email'):
+                _notify_users_by_email(
+                    emails=[user['email']],
+                    subject="Welcome to CBS 3i-cell! Onboarding Profile Completed",
+                    headline=f"Welcome {name}! Your Placement Profile Is Ready",
+                    body_lines=[
+                        f"Congratulations {name}, you have successfully completed your 1st-time CBS 3i-cell Placement Profile.",
+                        f"Branch: {main_branch} | Degree CGPA: {main_cgpa}",
+                        "You can now view your live ATS score, explore campus recruitment drives, and apply cleanly from your dashboard.",
+                    ],
+                    link_path='/student/jobs' if was_approved else '/login',
+                    cta_label='Explore Campus Drives' if was_approved else 'Visit Placement Portal',
+                    badge_text='CBS 3i-cell Onboarding Complete',
+                    badge_color='#059669',
+                )
             
             if was_approved:
                 flash("Profile updated successfully!", "success")
@@ -1258,6 +1275,20 @@ def signup_post():
                 badge_text='Registration Alert',
                 badge_color='#2563eb',
             )
+            _notify_users_by_email(
+                emails=[email],
+                subject="Welcome to CBS 3i-cell Placement Portal!",
+                headline=f"Welcome to Chetan Business School (CBS 3i-cell), {name}!",
+                body_lines=[
+                    f"Thank you for registering on the CBS 3i-cell Placement Portal with University Roll No: {student_id_code}.",
+                    "Your account is currently awaiting Super Admin verification & approval.",
+                    "Once approved, you will receive a confirmation email and can sign in to complete your academic dossier and apply for placement drives.",
+                ],
+                link_path='/login',
+                cta_label='Visit Placement Portal',
+                badge_text='Welcome to CBS 3i-cell',
+                badge_color='#1e3a8a',
+            )
             
             flash("Account registration submitted! Your profile is pending Administrative Approval by the Placement Cell. You will be able to log in once verified.", "info")
         
@@ -1307,6 +1338,19 @@ def signup_post():
                 link_path='/admin/manage-admins',
                 cta_label='Review Admin Requests',
                 badge_text='Staff Registration Alert',
+                badge_color='#4f46e5',
+            )
+            _notify_users_by_email(
+                emails=[email],
+                subject="Welcome to CBS 3i-cell Portal — Staff Registration Received",
+                headline=f"Welcome to CBS 3i-cell Placement Office, {name}!",
+                body_lines=[
+                    f"Your staff registration ({admin_level}) for {email} has been submitted successfully.",
+                    "It is pending Super Admin verification. You will receive an approval confirmation email once activated.",
+                ],
+                link_path='/login',
+                cta_label='Visit Placement Portal',
+                badge_text='Welcome to CBS 3i-cell',
                 badge_color='#4f46e5',
             )
             

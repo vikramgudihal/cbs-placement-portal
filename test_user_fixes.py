@@ -1234,6 +1234,20 @@ class TestUserFixes(unittest.TestCase):
             self.assertIn('stu0@cbs.edu', captured_batches[0]['Bcc'])
             self.assertIn('stu4@cbs.edu', captured_batches[1]['Bcc'])
 
+            # Inline CBS logo CID embedded in both notification & recovery emails
+            raw_mime = captured_batches[0].as_string()
+            self.assertIn('cid:cbs_portal_logo', raw_mime)
+            self.assertIn('image/png', raw_mime)
+            self.assertIn('cbs_portal_logo', raw_mime)
+
+            from utils.password_recovery import send_recovery_email
+            rec_ok, rec_err = send_recovery_email('stu0@cbs.edu', 'Student Zero', '123456', 'https://cbs.vercel.app/reset/abc')
+            self.assertTrue(rec_ok)
+            self.assertIsNone(rec_err)
+            rec_mime = captured_batches[-1].as_string()
+            self.assertIn('cid:cbs_portal_logo', rec_mime)
+            self.assertIn('image/png', rec_mime)
+
         # 3. Verify Signup -> Super Admin email & Approve -> Student email trigger end-to-end
         prev_testing = app_mod.app.config.get('TESTING')
         prev_csrf = app_mod.app.config.get('WTF_CSRF_ENABLED')
@@ -1258,7 +1272,7 @@ class TestUserFixes(unittest.TestCase):
                  patch.object(app_mod, 'send_portal_email', side_effect=capture_send_portal):
                 client = app_mod.app.test_client()
 
-                # Student registers -> Super Admins emailed
+                # Student registers -> Super Admins alerted + Student gets Welcome email
                 s_res = client.post('/signup', data={
                     'role': 'student',
                     'name': 'Notify Test Student',
@@ -1268,6 +1282,7 @@ class TestUserFixes(unittest.TestCase):
                 }, follow_redirects=False)
                 self.assertEqual(s_res.status_code, 302)
                 self.assertTrue(any('New Student Registration' in e['subject'] for e in sent_events))
+                self.assertTrue(any(test_email in e['to'] and 'Welcome to CBS 3i-cell' in e['subject'] for e in sent_events))
 
                 created_user = app_mod.users_collection.find_one({'email': test_email})
                 self.assertIsNotNone(created_user)
@@ -1282,6 +1297,34 @@ class TestUserFixes(unittest.TestCase):
                 app_res = client.post(f"/admin/approve-user/{created_user['_id']}", follow_redirects=False)
                 self.assertEqual(app_res.status_code, 302)
                 self.assertTrue(any(test_email in e['to'] and 'Approved' in e['subject'] for e in sent_events))
+
+                # 1st-time Onboarding Completion -> Student gets Onboarding Welcome email
+                with client.session_transaction() as sess:
+                    sess.clear()
+                    sess['user_id'] = str(created_user['_id'])
+                    sess['role'] = 'student'
+                    sess['name'] = 'Notify Test Student'
+                    sess['profile_completed'] = False
+                sent_events.clear()
+                cp_res = client.post('/student/complete-profile', data={
+                    'name': 'Notify Test Student',
+                    'student_id': test_roll,
+                    'phone': '9876543210',
+                    'personal_email': test_email,
+                    'branch': 'MCA',
+                    'gender': 'Male',
+                    'dob': '2002-01-01',
+                    'permanent_address': 'Hubli, Karnataka',
+                    'current_address': 'Hubli, Karnataka',
+                    'tenth_score': '85',
+                    'twelfth_score': '82',
+                    'ug_score': '80',
+                    'pg_score': '8.6',
+                    'skills': 'Python, SQL',
+                    'projects': 'Placement Portal',
+                }, follow_redirects=False)
+                self.assertEqual(cp_res.status_code, 302)
+                self.assertTrue(any(test_email in e['to'] and 'Onboarding Profile Completed' in e['subject'] for e in sent_events))
 
             print("[PASS] Registration, Approval, BCC batch email notifications & reduced-motion spinner fix verified.")
         finally:
