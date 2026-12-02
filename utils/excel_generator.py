@@ -17,13 +17,14 @@ def generate_student_export(students):
     
     # Comprehensive Header matching dashboard data
     headers = [
-        'Student ID', 'Full Name', 'Email', 'Phone', 'Gender', 
+        'Student ID', 'Full Name', 'Email', 'Phone', 'Gender', 'Native Place', 'Home Address',
         'Date of Birth', 'Aadhaar Number', 'PAN',
         '10th School', '10th Board', '10th Year', '10th Percentage',
         '12th School', '12th Board', '12th Year', '12th Percentage', '12th Stream',
-        'UG College', 'UG University', 'UG Degree', 'UG Branch', 'UG Year', 'UG CGPA', 'UG Backlogs', 'UG Backlog Status',
-        'PG College', 'PG University', 'PG Degree', 'PG Branch', 'PG Year', 'PG CGPA', 'PG Backlogs', 'PG Backlog Status',
-        'Skills', 'Projects', 'Branch', 'CGPA', 'Status', 'Registered At'
+        'UG College', 'UG University', 'UG Degree', 'Graduation Stream', 'UG Year', 'UG Percentage / CGPA', 'UG Backlogs', 'UG Backlog Status',
+        'PG College', 'PG University', 'PG Degree', 'PG Branch', 'PG Year', 'PG Percentage / CGPA', 'PG Backlogs', 'PG Backlog Status',
+        'Skills', 'Projects', 'Project Status', 'Internship Status', 'Internship Details', 'Experience', 'Experience Details',
+        'Program', 'CGPA', 'Status', 'Registered At'
     ]
     cw.writerow(headers)
     
@@ -42,12 +43,15 @@ def generate_student_export(students):
         user = db.users.find_one({'_id': s.get('user_id')})
         email = user.get('email', 'N/A') if user else 'N/A'
         
+        addr = s.get('address', {}) if isinstance(s.get('address'), dict) else {}
         cw.writerow([
             s.get('student_id', 'N/A'),
             s.get('name', 'N/A'),
             email,
             s.get('phone', 'N/A'),
             s.get('gender', 'N/A'),
+            s.get('native_place', 'N/A'),
+            addr.get('permanent', 'N/A'),
             s.get('dob', 'N/A'),
             s.get('aadhaar', 'N/A'),
             s.get('pan', 'N/A'),
@@ -80,9 +84,14 @@ def generate_student_export(students):
             pg.get('score', ''),
             pg.get('backlogs', 0),
             pg.get('backlog_status', ''),
-            # Skills & Projects
+            # Skills, Projects, Internship & Experience
             skills_to_csv_string(s.get('skills', [])),
             s.get('projects', ''),
+            s.get('project_status', 'Completed'),
+            s.get('internship_status', 'None'),
+            s.get('internship_details', ''),
+            s.get('experience_years', 'Fresher (0 Years)'),
+            s.get('experience_details', ''),
             # Quick filters
             s.get('branch', 'N/A'),
             s.get('cgpa', 0.0),

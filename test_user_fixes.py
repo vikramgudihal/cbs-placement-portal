@@ -1801,5 +1801,149 @@ class TestUserFixes(unittest.TestCase):
             app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
             app_mod.limiter.enabled = prev_limiter
 
+    def test_responsive_cards_preview_approvals_student_16_fields_and_auth_ux(self):
+        """Verify job card flexibility & Student Preview, MBA/MCA approval tabs, ID sorting from 01, 16 mandatory student fields, clean loader/logout, and Admin login options."""
+        with open('templates/admin/manage_jobs.html', 'r', encoding='utf-8') as f:
+            mj = f.read()
+        self.assertIn('openJobStudentPreview', mj)
+        self.assertIn('jobStudentPreviewModal', mj)
+        self.assertIn('flex-wrap: wrap', mj)
+
+        with open('templates/admin/dashboard.html', 'r', encoding='utf-8') as f:
+            dh = f.read()
+        self.assertIn('filterApprovalQueue', dh)
+        self.assertIn('approvalModalBranchScope', dh)
+
+        with open('templates/admin/applications.html', 'r', encoding='utf-8') as f:
+            ap = f.read()
+        self.assertIn('overflow-wrap: anywhere', ap)
+
+        with open('templates/base.html', 'r', encoding='utf-8') as f:
+            bh = f.read()
+        self.assertNotIn('linear-gradient(135deg, #0b1538, #1e3a8a)', bh)
+        self.assertIn('Sign Out of CBS 3i-cell?', bh)
+        self.assertIn('failsafeTimer = setTimeout(completeProgress, 4500)', bh)
+
+        with open('templates/login.html', 'r', encoding='utf-8') as f:
+            lh = f.read()
+        self.assertIn('adminLoginOptions', lh)
+        self.assertIn('preferredBranchSelect', lh)
+        self.assertIn('remember_me', lh)
+
+        with open('templates/student/complete_profile.html', 'r', encoding='utf-8') as f:
+            cph = f.read()
+        for field_key in ('native_place', 'ug_branch', 'pg_score', 'project_status', 'internship_status', 'experience_years'):
+            self.assertIn(field_key, cph)
+
+        import app as app_mod
+        from utils.auth import hash_password
+        import time
+
+        prev_testing = app_mod.app.config.get('TESTING')
+        prev_csrf = app_mod.app.config.get('WTF_CSRF_ENABLED')
+        prev_limiter = app_mod.limiter.enabled
+        app_mod.app.config['TESTING'] = True
+        app_mod.app.config['WTF_CSRF_ENABLED'] = False
+        app_mod.limiter.enabled = False
+
+        suffix = str(int(time.time() * 1000))[-6:]
+        created_uids = []
+        try:
+            sa_email = f'sa_ux_{suffix}@cbs.edu'
+            st_email = f'st_16_{suffix}@cbs.edu'
+            sa_uid = app_mod.users_collection.insert_one({
+                'email': sa_email,
+                'password': hash_password('TestPass#2026'),
+                'role': 'admin',
+                'admin_level': 'super_admin',
+                'is_approved': True,
+            }).inserted_id
+            st_uid = app_mod.users_collection.insert_one({
+                'email': st_email,
+                'role': 'student',
+                'is_approved': True,
+                'profile_completed': False,
+            }).inserted_id
+            created_uids.extend([sa_uid, st_uid])
+
+            # 1. Admin login with preferred_branch=MBA & remember_me
+            adm_c = app_mod.app.test_client()
+            login_res = adm_c.post('/login', data={
+                'role': 'admin',
+                'email': sa_email,
+                'password': 'TestPass#2026',
+                'preferred_branch': 'MBA',
+                'remember_me': '1',
+            }, follow_redirects=False)
+            self.assertEqual(login_res.status_code, 302)
+            with adm_c.session_transaction() as sess:
+                self.assertEqual(sess.get('admin_view_branch'), 'MBA')
+
+            # 2. All Students & Student Activity separate MBA and MCA sorted from 01
+            all_st_res = adm_c.get('/admin/all-students?branch=ALL')
+            self.assertEqual(all_st_res.status_code, 200)
+            self.assertIn(b'MBA Cohort', all_st_res.data)
+            self.assertIn(b'MCA Cohort', all_st_res.data)
+            self.assertIn(b'P02DR25M126001', all_st_res.data)
+
+            act_res = adm_c.get('/admin/students-activity?branch=ALL')
+            self.assertEqual(act_res.status_code, 200)
+            self.assertIn(b'MBA Cohort Activity', act_res.data)
+            self.assertIn(b'MCA Cohort Activity', act_res.data)
+
+            # 3. Onboarding stores Native, Graduation Stream, PG%, Project Status, Internship, Experience
+            st_c = app_mod.app.test_client()
+            with st_c.session_transaction() as sess:
+                sess['user_id'] = str(st_uid)
+                sess['role'] = 'student'
+                sess['email'] = st_email
+            cp_res = st_c.post('/student/complete-profile', data={
+                'student_id': f'P02DR25M99{suffix}',
+                'name': 'Tester Sixteen Fields',
+                'gender': 'Female',
+                'dob': '2002-05-12',
+                'phone': '9845012345',
+                'personal_email': st_email,
+                'nationality': 'Indian',
+                'native_place': 'Hubballi',
+                'branch': 'MBA',
+                'tenth_school': 'ABC High', 'tenth_board': 'State', 'tenth_year': '2018', 'tenth_score': '88.5',
+                'twelfth_school': 'XYZ PU', 'twelfth_board': 'PU', 'twelfth_year': '2020', 'twelfth_score': '85.0', 'twelfth_stream': 'Commerce',
+                'ug_college': 'CBS UG', 'ug_university': 'KUD', 'ug_degree': 'BBA', 'ug_branch': 'Finance & Accounting',
+                'ug_year': '2023', 'ug_score': '81.2', 'ug_backlogs': '0', 'ug_backlog_status': 'Cleared',
+                'pg_degree': 'MBA', 'pg_branch': 'Finance', 'pg_year': '2026', 'pg_score': '8.65',
+                'skills': 'Financial Modeling, Excel, SQL',
+                'projects': '1. Equity Valuation Model (Completed)',
+                'project_status': 'Completed',
+                'internship_status': 'Completed',
+                'internship_details': 'HDFC Bank - Summer Intern (2 months)',
+                'experience_years': 'Less than 1 Year',
+                'experience_details': 'KPMG Junior Analyst (6 months)',
+                'permanent_address': 'Vidyanagar, Hubballi',
+                'current_address': 'Vidyanagar, Hubballi',
+            }, follow_redirects=False)
+            self.assertEqual(cp_res.status_code, 302)
+            st_doc = app_mod.students_collection.find_one({'user_id': st_uid})
+            self.assertEqual(st_doc.get('native_place'), 'Hubballi')
+            self.assertEqual(st_doc.get('project_status'), 'Completed')
+            self.assertEqual(st_doc.get('internship_status'), 'Completed')
+            self.assertIn('HDFC Bank', st_doc.get('internship_details', ''))
+            self.assertEqual(st_doc.get('experience_years'), 'Less than 1 Year')
+
+            # Student detail page shows new fields cleanly
+            sd_res = adm_c.get(f'/admin/student/{st_uid}')
+            self.assertEqual(sd_res.status_code, 200)
+            self.assertIn(b'Hubballi', sd_res.data)
+            self.assertIn(b'HDFC Bank', sd_res.data)
+            print("[PASS] Job preview, approval filters, separated 01 IDs, 16 mandatory fields, clean loader/logout, and Admin login options verified.")
+        finally:
+            if created_uids:
+                app_mod.students_collection.delete_many({'user_id': {'$in': created_uids}})
+                app_mod.users_collection.delete_many({'_id': {'$in': created_uids}})
+                app_mod.login_logs_collection.delete_many({'user_id': {'$in': created_uids}})
+            app_mod.app.config['TESTING'] = prev_testing
+            app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
+            app_mod.limiter.enabled = prev_limiter
+
 if __name__ == '__main__':
     unittest.main()

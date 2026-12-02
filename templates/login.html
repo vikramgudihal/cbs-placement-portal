@@ -994,6 +994,34 @@
             <span>Please select whether you are logging in as Student or Admin / Faculty.</span>
           </div>
 
+          <!-- Contextual Admin Login Options (Revealed when Admin / Faculty role selected) -->
+          <div id="adminLoginOptions" style="display: none; margin-bottom: 1rem; padding: 0.85rem 0.95rem; border-radius: 14px; background: rgba(37, 99, 235, 0.05); border: 1px solid rgba(37, 99, 235, 0.18);">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.55rem; flex-wrap: wrap;">
+              <span style="font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--primary);">
+                <i class="ph-bold ph-sliders"></i> Admin / Staff Login Options
+              </span>
+              <span style="font-size: 0.7rem; color: var(--text-muted); font-weight: 600;">Choose mode &amp; workspace</span>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+              <div>
+                <label for="adminAccessTier" style="display: block; font-size: 0.7rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.25rem;">Access Tier</label>
+                <select id="adminAccessTier" name="admin_tier_hint" onchange="syncAdminLoginPlaceholder(this.value)" class="form-control" style="padding: 0.42rem 0.6rem; font-size: 0.78rem; border-radius: 9px; border: 1px solid var(--border); background: var(--surface);">
+                  <option value="super_admin">Super Admin / Director</option>
+                  <option value="admin">TPO Administrator</option>
+                  <option value="faculty">Faculty Coordinator</option>
+                </select>
+              </div>
+              <div>
+                <label for="preferredBranchSelect" style="display: block; font-size: 0.7rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.25rem;">Starting Workspace</label>
+                <select id="preferredBranchSelect" name="preferred_branch" class="form-control" style="padding: 0.42rem 0.6rem; font-size: 0.78rem; border-radius: 9px; border: 1px solid var(--border); background: var(--surface);">
+                  <option value="ALL">All (MBA + MCA)</option>
+                  <option value="MBA">MBA Workspace Only</option>
+                  <option value="MCA">MCA Workspace Only</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
           <!-- Email / Username Input -->
           <div class="modern-input-group">
             <label for="email" class="modern-input-label">Email Address, Username (GUEST), or Roll No</label>
@@ -1037,7 +1065,11 @@
             </div>
           </div>
 
-          <div class="form-meta-row">
+          <div class="form-meta-row" style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+            <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; font-weight: 600; color: var(--text-muted); cursor: pointer; margin: 0;">
+              <input type="checkbox" name="remember_me" value="1" style="width: 15px; height: 15px; accent-color: var(--primary); cursor: pointer;" />
+              <span>Keep me signed in (7 days)</span>
+            </label>
             <a href="{{ url_for('forgot_password') }}" class="forgot-link">Forgot Password?</a>
           </div>
 
@@ -1092,8 +1124,23 @@
           ? 'admin@cbs.edu or faculty email'
           : 'fullname.mca@gmail.com, Roll No, or GUEST';
       }
+      const adminOpts = document.getElementById('adminLoginOptions');
+      if (adminOpts) {
+        adminOpts.style.display = btn.dataset.role === 'admin' ? 'block' : 'none';
+      }
     });
   });
+
+  function syncAdminLoginPlaceholder(tier) {
+    if (!emailField) return;
+    if (tier === 'faculty') {
+      emailField.placeholder = 'Faculty coordinator email (@gmail.com)';
+    } else if (tier === 'super_admin') {
+      emailField.placeholder = 'Super Admin email (arunkumarrajput@gmail.com)';
+    } else {
+      emailField.placeholder = 'TPO Admin email (chaitra.admin@gmail.com)';
+    }
+  }
 
   // Password Visibility Toggle
   function togglePwdVis(fieldId, iconId) {

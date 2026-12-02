@@ -1,6 +1,7 @@
-{% extends 'base.html' %} {% block title %}Student Activity - Admin{% endblock
-%} {% block content %}
-<div class="container" style="margin-top: 1.25rem; margin-bottom: 2rem">
+{% extends 'base.html' %}
+{% block title %}Student Activity - Admin{% endblock %}
+{% block content %}
+<div class="container" style="margin-top: 1.25rem; margin-bottom: 2rem;">
   <section class="portal-unified-banner">
     <div class="portal-banner-inner">
       <div class="portal-banner-left">
@@ -9,7 +10,7 @@
           <span>Engagement Monitor</span>
         </div>
         <h1 class="portal-banner-title">Student Activity Monitor</h1>
-        <p class="portal-banner-subtitle">Track candidate registrations, last logins, and account readiness status.</p>
+        <p class="portal-banner-subtitle">Department-separated registration, login telemetry, and readiness monitoring for MBA &amp; MCA.</p>
       </div>
       <div class="portal-banner-actions">
         <a href="{{ url_for('admin_dashboard') }}" class="btn-portal-glass">
@@ -19,153 +20,114 @@
     </div>
   </section>
 
-  <div class="glass-card-heavy" style="padding: 1.5rem">
-    <div style="overflow-x: auto">
-      <table style="width: 100%; border-collapse: collapse">
+  {% include '_branch_switcher.html' %}
+
+  <div style="margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;">
+    <input type="text" id="activitySearch" class="form-control" placeholder="Search Roll ID, name, or branch..." onkeyup="filterActivityRows()" style="max-width: 400px; width: 100%; padding: 0.7rem 1rem; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-input);">
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; font-size: 0.8rem; font-weight: 700;">
+      {% if active_branch in ['ALL', 'MBA'] %}
+      <span style="padding: 0.32rem 0.78rem; border-radius: 9999px; background: #ede9fe; color: #5b21b6;">MBA Monitored: {{ (mba_students|length) if mba_students is defined else 0 }}</span>
+      {% endif %}
+      {% if active_branch in ['ALL', 'MCA'] %}
+      <span style="padding: 0.32rem 0.78rem; border-radius: 9999px; background: #e0f2fe; color: #0369a1;">MCA Monitored: {{ (mca_students|length) if mca_students is defined else 0 }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {% macro render_activity_section(group_list, group_label, badge_bg, badge_fg, section_id) %}
+  <div class="glass-card-heavy" style="padding: 1.25rem 1.35rem; margin-bottom: 1.5rem; overflow-x: auto;">
+    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; padding-bottom: 0.7rem; border-bottom: 1.5px solid var(--border);">
+      <div style="display: flex; align-items: center; gap: 0.55rem;">
+        <span style="padding: 0.28rem 0.78rem; border-radius: 9999px; background: {{ badge_bg }}; color: {{ badge_fg }}; font-size: 0.78rem; font-weight: 800;">
+          {{ group_label }}
+        </span>
+        <span style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted);">({{ group_list|length }} Candidates)</span>
+      </div>
+    </div>
+
+    <div style="overflow-x: auto;">
+      <table style="width: 100%; border-collapse: collapse;" id="activity-{{ section_id }}">
         <thead>
-          <tr style="border-bottom: 2px solid var(--secondary)">
-            <th style="padding: 0.75rem; text-align: left">Student ID</th>
-            <th style="padding: 0.75rem; text-align: left">Name</th>
-            <th style="padding: 0.75rem; text-align: left">Branch</th>
-            <th style="padding: 0.75rem; text-align: left">Registered</th>
-            <th style="padding: 0.75rem; text-align: left">Last Login</th>
-            <th style="padding: 0.75rem; text-align: left">Status</th>
-            <th style="padding: 0.75rem; text-align: left">Actions</th>
+          <tr style="border-bottom: 2px solid var(--secondary);">
+            <th style="padding: 0.7rem; text-align: left;">SI No</th>
+            <th style="padding: 0.7rem; text-align: left;">Student ID</th>
+            <th style="padding: 0.7rem; text-align: left;">Name</th>
+            <th style="padding: 0.7rem; text-align: left;">Branch</th>
+            <th style="padding: 0.7rem; text-align: left;">Registered</th>
+            <th style="padding: 0.7rem; text-align: left;">Last Login</th>
+            <th style="padding: 0.7rem; text-align: left;">Status</th>
+            <th style="padding: 0.7rem; text-align: left;">Actions</th>
           </tr>
         </thead>
         <tbody>
-          {% if students %} {% for student in students %}
-          <tr style="border-bottom: 1px solid var(--border-color)">
-            <td style="padding: 0.75rem">
-              <strong>{{ student.student_id }}</strong>
-            </td>
-            <td style="padding: 0.75rem">{{ student.name }}</td>
-            <td style="padding: 0.75rem">{{ student.branch }}</td>
-            <td style="padding: 0.75rem">
-              {{ student.registered_at.strftime('%d-%m-%Y %H:%M') if
-              student.registered_at else 'N/A' }}
-            </td>
-            <td style="padding: 0.75rem">
-              {% if student.last_login %} {{
-              student.last_login.login_time.strftime('%d-%m-%Y %H:%M') }} {%
-              else %}
-              <span style="color: var(--text-secondary)">Never logged in</span>
-              {% endif %}
-            </td>
-            <td style="padding: 0.75rem">
-              {% if student.is_active %}
-              <span
-                style="
-                  padding: 0.25rem 0.75rem;
-                  border-radius: 20px;
-                  background: var(--success-light);
-                  color: var(--success);
-                "
-                >Active</span
-              >
-              {% else %}
-              <span
-                style="
-                  padding: 0.25rem 0.75rem;
-                  border-radius: 20px;
-                  background: var(--text-secondary);
-                  color: white;
-                "
-                >Inactive</span
-              >
-              {% endif %}
-            </td>
-            <td style="padding: 0.75rem">
-              <button
-                onclick="openNotificationModal('{{ student.user_id }}')"
-                class="btn-notify"
-                style="padding: 0.5rem 1rem;"
-              >
-                <i class="ph-bold ph-bell-ringing"></i> Notify
-              </button>
-            </td>
-          </tr>
-          {% endfor %} {% else %}
-          <tr>
-            <td
-              colspan="7"
-              style="
-                padding: 1rem;
-                text-align: center;
-                color: var(--text-secondary);
-              "
-            >
-              No students found
-            </td>
-          </tr>
+          {% if group_list %}
+            {% for student in group_list %}
+            <tr class="activity-row" style="border-bottom: 1px solid var(--border-color);">
+              <td style="padding: 0.7rem;"><strong>{{ '%02d' % loop.index }}</strong></td>
+              <td style="padding: 0.7rem;" class="act-sid"><strong>{{ student.student_id or 'N/A' }}</strong></td>
+              <td style="padding: 0.7rem;" class="act-name">{{ student.name }}</td>
+              <td style="padding: 0.7rem;">{{ student.branch }}</td>
+              <td style="padding: 0.7rem;">
+                {{ student.registered_at.strftime('%d-%m-%Y %H:%M') if student.registered_at and student.registered_at.strftime is defined else (student.created_at.strftime('%d-%m-%Y %H:%M') if student.created_at and student.created_at.strftime is defined else 'N/A') }}
+              </td>
+              <td style="padding: 0.7rem;">
+                {% if student.last_login and student.last_login.login_time %}
+                  {{ student.last_login.login_time.strftime('%d-%m-%Y %H:%M') }}
+                {% else %}
+                  <span style="color: var(--text-secondary);">Never logged in</span>
+                {% endif %}
+              </td>
+              <td style="padding: 0.7rem;">
+                {% if student.is_active %}
+                <span style="padding: 0.25rem 0.75rem; border-radius: 20px; background: var(--success-light); color: var(--success); font-size: 0.78rem; font-weight: 700;">Active</span>
+                {% else %}
+                <span style="padding: 0.25rem 0.75rem; border-radius: 20px; background: var(--text-secondary); color: white; font-size: 0.78rem; font-weight: 700;">Inactive</span>
+                {% endif %}
+              </td>
+              <td style="padding: 0.7rem; white-space: nowrap;">
+                <button type="button" onclick="openNotificationModal('{{ student.user_id }}')" class="btn-notify" style="padding: 0.42rem 0.85rem;">
+                  <i class="ph-bold ph-bell-ringing"></i> Notify
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          {% else %}
+            <tr>
+              <td colspan="8" style="padding: 1.5rem; text-align: center; color: var(--text-secondary);">No students found in {{ group_label }}</td>
+            </tr>
           {% endif %}
         </tbody>
       </table>
     </div>
   </div>
+  {% endmacro %}
+
+  {% if active_branch == 'MBA' %}
+    {{ render_activity_section(mba_students if mba_students is defined else students, 'MBA Cohort Activity', '#ede9fe', '#5b21b6', 'mba') }}
+  {% elif active_branch == 'MCA' %}
+    {{ render_activity_section(mca_students if mca_students is defined else students, 'MCA Cohort Activity', '#e0f2fe', '#0369a1', 'mca') }}
+  {% else %}
+    {{ render_activity_section(mba_students if mba_students is defined else [], 'MBA Cohort Activity', '#ede9fe', '#5b21b6', 'mba') }}
+    {{ render_activity_section(mca_students if mca_students is defined else [], 'MCA Cohort Activity', '#e0f2fe', '#0369a1', 'mca') }}
+  {% endif %}
 </div>
 
 <!-- Notification Modal -->
-<div
-  id="notificationModal"
-  style="
-    display: none;
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.5);
-    z-index: 1600;
-    align-items: center;
-    justify-content: center;
-  "
->
-  <div
-    style="
-      background: var(--surface-solid);
-      padding: 1.5rem;
-      border-radius: 12px;
-      width: 94%;
-      max-width: 560px;
-    "
-  >
-    <h2 style="margin-bottom: 0.75rem">Send Notification</h2>
-    <form id="notificationForm" method="POST" style="display: block">
+<div id="notificationModal" style="display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 1600; align-items: center; justify-content: center;">
+  <div style="background: var(--surface-solid, #ffffff); padding: 1.5rem; border-radius: 14px; width: 94%; max-width: 560px;">
+    <h2 style="margin-bottom: 0.75rem;">Send Notification</h2>
+    <form id="notificationForm" method="POST" style="display: block;">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-      <div style="margin-bottom: 1rem">
-        <label style="display: block; margin-bottom: 0.5rem">Title</label>
-        <input
-          type="text"
-          name="title"
-          required
-          class="w-100"
-          style="
-            padding: 0.75rem;
-            border-radius: 8px;
-            border: 1px solid var(--border);
-          "
-        />
+      <div style="margin-bottom: 1rem;">
+        <label style="display: block; margin-bottom: 0.5rem;">Title</label>
+        <input type="text" name="title" required class="w-100" style="padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border);"/>
       </div>
-      <div style="margin-bottom: 1rem">
-        <label style="display: block; margin-bottom: 0.5rem">Message</label>
-        <textarea
-          name="message"
-          rows="5"
-          required
-          class="w-100"
-          style="
-            padding: 0.75rem;
-            border-radius: 8px;
-            border: 1px solid var(--border);
-          "
-        ></textarea>
+      <div style="margin-bottom: 1rem;">
+        <label style="display: block; margin-bottom: 0.5rem;">Message</label>
+        <textarea name="message" rows="5" required class="w-100" style="padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border);"></textarea>
       </div>
-      <div style="display: flex; gap: 0.75rem; justify-content: flex-end">
-        <button
-          type="button"
-          onclick="closeNotificationModal()"
-          class="btn-secondary"
-        >
-          Cancel
-        </button>
+      <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
+        <button type="button" onclick="closeNotificationModal()" class="btn-secondary">Cancel</button>
         <button type="submit" class="btn-primary">Send</button>
       </div>
     </form>
@@ -173,11 +135,18 @@
 </div>
 
 <script>
+  function filterActivityRows() {
+    const q = (document.getElementById('activitySearch').value || '').toLowerCase();
+    document.querySelectorAll('.activity-row').forEach(r => {
+      const sid = (r.querySelector('.act-sid')?.textContent || '').toLowerCase();
+      const name = (r.querySelector('.act-name')?.textContent || '').toLowerCase();
+      r.style.display = (sid.includes(q) || name.includes(q)) ? '' : 'none';
+    });
+  }
+
   function openNotificationModal(studentId) {
-    // Ensure notification dropdown is closed to avoid overlay issues
     const nDrop = document.getElementById("notif-dropdown");
     if (nDrop) nDrop.style.display = "none";
-
     const modal = document.getElementById("notificationModal");
     const form = document.getElementById("notificationForm");
     form.action = `/admin/send-notification/${studentId}`;

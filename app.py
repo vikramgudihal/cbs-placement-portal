@@ -41,6 +41,7 @@ from utils.password_recovery import (
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'cbs-3i-cell-stable-secret-key-2026-prod-session')
+app.config['PERMANENT_SESSION_LIFETIME'] = datetime.timedelta(days=7)
 
 # Register Blueprints
 app.register_blueprint(file_serving_bp)
@@ -988,6 +989,8 @@ def login_post():
 
         # Regenerate fresh session state (prevents session fixation)
         session.clear()
+        if request.form.get('remember_me') in ('1', 'true', 'on', 'yes'):
+            session.permanent = True
 
         # If student is approved but hasn't completed academic profile
         if user['role'] == 'student' and not user.get('profile_completed'):
@@ -1003,6 +1006,10 @@ def login_post():
         session['is_guest'] = bool(user.get('is_guest') or (user.get('email') or '').lower() == 'guest@cbs.edu')
         session['admin_level'] = user.get('admin_level', None)  # For admin hierarchy
         session['assigned_branch'] = normalize_admin_assigned_branch(user.get('assigned_branch')) if user['role'] == 'admin' else None
+        if user['role'] == 'admin' and session['admin_level'] in ('super_admin', 'admin'):
+            pref_branch = normalize_admin_assigned_branch(request.form.get('preferred_branch') or 'ALL')
+            if pref_branch in ('ALL', 'MBA', 'MCA'):
+                session['admin_view_branch'] = pref_branch
         session['profile_photo_id'] = str(user['profile_photo_id']) if user.get('profile_photo_id') else ''
         
         # Ensure name is in session
@@ -1088,6 +1095,7 @@ def complete_profile():
             dob = request.form.get('dob')
             alt_phone = request.form.get('alt_phone')
             nationality = request.form.get('nationality')
+            native_place = (request.form.get('native_place') or '').strip()
             marital_status = request.form.get('marital_status')
             aadhaar = request.form.get('aadhaar')
             pan = request.form.get('pan')
@@ -1148,6 +1156,11 @@ def complete_profile():
 
             skills = request.form.get('skills', '')
             projects = request.form.get('projects', '')
+            project_status = (request.form.get('project_status') or 'Completed').strip()
+            internship_status = (request.form.get('internship_status') or 'None').strip()
+            internship_details = (request.form.get('internship_details') or '').strip()
+            experience_years = (request.form.get('experience_years') or 'Fresher (0 Years)').strip()
+            experience_details = (request.form.get('experience_details') or '').strip()
             
             # File Upload (GridFS with Strict 5MB PDF Security Validation)
             resume_file = request.files.get('resume') or request.files.get('manual_resume') or request.files.get('backup_resume')
@@ -1179,6 +1192,7 @@ def complete_profile():
                 'alt_phone': alt_phone,
                 'personal_email': personal_email,
                 'nationality': nationality,
+                'native_place': native_place,
                 'marital_status': marital_status,
                 'aadhaar': aadhaar,
                 'pan': pan,
@@ -1192,6 +1206,11 @@ def complete_profile():
                 'cgpa': main_cgpa,
                 'skills': normalize_skills(skills),
                 'projects': projects,
+                'project_status': project_status,
+                'internship_status': internship_status,
+                'internship_details': internship_details,
+                'experience_years': experience_years,
+                'experience_details': experience_details,
                 'profile_updated_at': datetime.datetime.now()
             }
             
@@ -1214,10 +1233,11 @@ def complete_profile():
                 update_data['profile_photo_id'] = photo_id
                 session['profile_photo_id'] = str(photo_id)
 
-            # Update Student Profile
+            # Update Student Profile (upsert ensures record creation if stub was absent)
             students_collection.update_one(
                 {'user_id': ObjectId(session['user_id'])},
-                {'$set': update_data}
+                {'$set': update_data},
+                upsert=True
             )
             
             # Update User Status & Name
@@ -2507,7 +2527,22 @@ def admin_dashboard():
         urgent_emails = {n.get('requester_email') for n in urgent_notifications if n.get('requester_email')}
         for u in pending_students:
             u['has_urgent_reminder'] = u.get('email') in urgent_emails
+            st_doc = u.get('student_info') or {}
+            if u.get('role') != 'student':
+                u['branch_tag'] = 'STAFF'
+            else:
+                b_code = normalize_branch_code(
+                    st_doc.get('branch') or u.get('branch'),
+                    student_id=st_doc.get('student_id') or u.get('username'),
+                )
+                u['branch_tag'] = b_code if b_code in SUPPORTED_BRANCHES else 'OTHER'
 
+    pending_counts = {
+        'all': len(pending_students),
+        'mba': sum(1 for u in pending_students if u.get('branch_tag') == 'MBA'),
+        'mca': sum(1 for u in pending_students if u.get('branch_tag') == 'MCA'),
+        'staff': sum(1 for u in pending_students if u.get('branch_tag') == 'STAFF'),
+    }
     stats['pending_approvals'] = len(pending_students)
 
     return render_template('admin/dashboard.html',
@@ -2519,6 +2554,7 @@ def admin_dashboard():
                          branch_ctx=branch_ctx,
                          active_branch=active_branch,
                          pending_students=pending_students,
+                         pending_counts=pending_counts,
                          urgent_notifications=urgent_notifications)
 
 @app.route('/admin/jobs/add', methods=['POST'])
@@ -3057,7 +3093,8 @@ def batch_approve_students():
     
     user_ids = request.form.getlist('selected_user_ids')
     approve_all = request.form.get('approve_all') == 'true'
-    
+    branch_scope = normalize_admin_assigned_branch(request.form.get('branch_scope') or 'ALL')
+
     query = {'is_approved': False, 'role': 'student'}
     if not approve_all:
         if not user_ids:
@@ -3070,8 +3107,24 @@ def batch_approve_students():
             except Exception:
                 pass
         query['_id'] = {'$in': valid_oids}
-    
+
     pending_users = list(users_collection.find(query))
+    if approve_all and branch_scope in SUPPORTED_BRANCHES and pending_users:
+        st_docs = {
+            s['user_id']: s
+            for s in students_collection.find({'user_id': {'$in': [u['_id'] for u in pending_users]}})
+        }
+        filtered_pending = []
+        for u in pending_users:
+            st_doc = st_docs.get(u['_id'], {})
+            b_code = normalize_branch_code(
+                st_doc.get('branch') or u.get('branch'),
+                student_id=st_doc.get('student_id') or u.get('username'),
+            )
+            if b_code == branch_scope:
+                filtered_pending.append(u)
+        pending_users = filtered_pending
+
     if not pending_users:
         flash("No matching pending student accounts found.", "info")
         return redirect(url_for('manage_users'))
@@ -3310,14 +3363,31 @@ def view_login_history():
     
     return render_template('admin/login_history.html', logs=logs)
 
+def _student_id_sort_key(sid_raw):
+    """Sort student IDs ascending from 01..N, placing empty IDs and GUEST preview at the end."""
+    sid = str(sid_raw or '').strip().upper()
+    if not sid or sid == 'N/A':
+        return (2, 999999, sid)
+    if sid == 'GUEST':
+        return (3, 999999, sid)
+    m = re.search(r'(\d+)$', sid)
+    if m:
+        prefix = sid[:m.start()]
+        return (0, int(m.group(1)), prefix, sid)
+    return (1, 0, sid, sid)
+
+
 @app.route('/admin/students-activity')
 @login_required(role='admin')
 def students_activity():
     admin_level = session.get('admin_level')
-    if admin_level != 'super_admin':
-        flash("Only Super Admins can view student activity", "error")
+    if admin_level not in ['super_admin', 'admin', 'faculty']:
+        flash("Only Administrators or Faculty Coordinators can view student activity", "error")
         return redirect(url_for('admin_dashboard'))
-    
+
+    branch_ctx = _get_admin_branch_context()
+    active_branch = branch_ctx['active_branch']
+
     # Get all students with last login info
     pipeline = [
         {
@@ -3332,17 +3402,39 @@ def students_activity():
                 'as': 'last_login'
             }
         },
-        {'$sort': {'registered_at': -1}}
+        {'$sort': {'student_id': 1, 'registered_at': -1}}
     ]
-    
-    students = list(students_collection.aggregate(pipeline))
-    
-    for student in students:
+
+    raw_students = list(students_collection.aggregate(pipeline))
+    students = []
+    mba_students = []
+    mca_students = []
+    for student in raw_students:
         student['_id'] = str(student['_id'])
         student['user_id'] = str(student['user_id'])
         student['last_login'] = student['last_login'][0] if student['last_login'] else None
-    
-    return render_template('admin/students_activity.html', students=students)
+        b_code = _get_student_branch(student)
+        student['branch_code'] = b_code or 'OTHER'
+        if active_branch in SUPPORTED_BRANCHES and b_code != active_branch:
+            continue
+        students.append(student)
+        if b_code == 'MBA':
+            mba_students.append(student)
+        elif b_code == 'MCA':
+            mca_students.append(student)
+
+    students.sort(key=lambda s: _student_id_sort_key(s.get('student_id')))
+    mba_students.sort(key=lambda s: _student_id_sort_key(s.get('student_id')))
+    mca_students.sort(key=lambda s: _student_id_sort_key(s.get('student_id')))
+
+    return render_template(
+        'admin/students_activity.html',
+        students=students,
+        mba_students=mba_students,
+        mca_students=mca_students,
+        branch_ctx=branch_ctx,
+        active_branch=active_branch,
+    )
 
 @app.route('/admin/send-notification/<student_id>', methods=['POST'])
 @login_required(role='admin')
@@ -6056,18 +6148,43 @@ def all_students_list():
         {'$sort': {'created_at': -1}}
     ]
     raw_students = list(users_collection.aggregate(pipeline))
-    if active_branch in SUPPORTED_BRANCHES:
-        students = [
-            u for u in raw_students
-            if normalize_branch_code(
-                (u.get('student_info') or {}).get('branch') or u.get('branch'),
-                pg_degree=((u.get('student_info') or {}).get('academic', {}).get('pg', {}).get('degree') if isinstance((u.get('student_info') or {}).get('academic'), dict) else None),
-                pg_branch=((u.get('student_info') or {}).get('academic', {}).get('pg', {}).get('branch') if isinstance((u.get('student_info') or {}).get('academic'), dict) else None),
-            ) == active_branch
-        ]
-    else:
-        students = raw_students
-    return render_template('admin/all_students.html', students=students, branch_ctx=branch_ctx, active_branch=active_branch)
+    students = []
+    mba_students = []
+    mca_students = []
+    for u in raw_students:
+        st_info = u.get('student_info') or {}
+        b_code = normalize_branch_code(
+            st_info.get('branch') or u.get('branch'),
+            pg_degree=(st_info.get('academic', {}).get('pg', {}).get('degree') if isinstance(st_info.get('academic'), dict) else None),
+            pg_branch=(st_info.get('academic', {}).get('pg', {}).get('branch') if isinstance(st_info.get('academic'), dict) else None),
+            is_guest=bool(u.get('is_guest') or st_info.get('is_guest')),
+            student_id=st_info.get('student_id') or u.get('username'),
+        )
+        u['branch_code'] = b_code or 'OTHER'
+        if active_branch in SUPPORTED_BRANCHES and b_code != active_branch:
+            continue
+        students.append(u)
+        if b_code == 'MBA':
+            mba_students.append(u)
+        elif b_code == 'MCA':
+            mca_students.append(u)
+
+    def _uid_sort(u):
+        sid = (u.get('student_info') or {}).get('student_id') or u.get('username') or ''
+        return _student_id_sort_key(sid)
+
+    students.sort(key=_uid_sort)
+    mba_students.sort(key=_uid_sort)
+    mca_students.sort(key=_uid_sort)
+
+    return render_template(
+        'admin/all_students.html',
+        students=students,
+        mba_students=mba_students,
+        mca_students=mca_students,
+        branch_ctx=branch_ctx,
+        active_branch=active_branch,
+    )
 
 @app.route('/favicon.ico')
 def favicon():

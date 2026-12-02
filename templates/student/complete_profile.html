@@ -270,6 +270,19 @@
         </div>
 
         <div class="input-group">
+          <label style="font-weight: 700;">Native Place / Hometown *</label>
+          <input
+            type="text"
+            id="field_native_place"
+            name="native_place"
+            required
+            class="form-control"
+            placeholder="e.g. Hubballi, Dharwad, Belagavi"
+            value="{{ student.native_place if student and student.native_place else '' }}"
+          />
+        </div>
+
+        <div class="input-group">
           <label style="font-weight: 700;">Nationality *</label>
           <input
             type="text"
@@ -401,8 +414,16 @@
             <input type="text" name="ug_degree" id="field_ug_degree" required class="form-control" placeholder="BCA / B.Sc / B.Tech" value="{{ student.academic.ug.degree if student and student.academic and student.academic.ug and student.academic.ug.degree else '' }}"/>
           </div>
           <div class="input-group">
-            <label style="font-size: 0.8rem; font-weight: 700;">Branch *</label>
-            <input type="text" name="ug_branch" id="field_ug_branch" required class="form-control" placeholder="Computer Science / Commerce" value="{{ student.academic.ug.branch if student and student.academic and student.academic.ug and student.academic.ug.branch else '' }}"/>
+            <label style="font-size: 0.8rem; font-weight: 700;">Graduation Stream *</label>
+            <input type="text" name="ug_branch" id="field_ug_branch" list="ugStreamOptions" required class="form-control" placeholder="e.g. BCA / Commerce / BBA / B.Sc" value="{{ student.academic.ug.branch if student and student.academic and student.academic.ug and student.academic.ug.branch else '' }}"/>
+            <datalist id="ugStreamOptions">
+              <option value="Computer Applications (BCA)">
+              <option value="Commerce (B.Com)">
+              <option value="Business Administration (BBA)">
+              <option value="Computer Science (B.Sc)">
+              <option value="Engineering (B.E. / B.Tech)">
+              <option value="Arts / Economics (BA)">
+            </datalist>
           </div>
         </div>
         <div class="grid-4-col" style="margin-top: 0.65rem; margin-bottom: 0;">
@@ -411,8 +432,8 @@
             <input type="number" name="ug_year" id="field_ug_year" required class="form-control" placeholder="YYYY" value="{{ student.academic.ug.year if student and student.academic and student.academic.ug and student.academic.ug.year else '' }}"/>
           </div>
           <div class="input-group">
-            <label style="font-size: 0.8rem; font-weight: 700;">Aggr. CGPA / % *</label>
-            <input type="number" step="0.01" name="ug_score" id="field_ug_score" required class="form-control" placeholder="e.g. 8.2" value="{{ student.academic.ug.score if student and student.academic and student.academic.ug and student.academic.ug.score else '' }}"/>
+            <label style="font-size: 0.8rem; font-weight: 700;">Graduation % / CGPA *</label>
+            <input type="number" step="0.01" name="ug_score" id="field_ug_score" required class="form-control" placeholder="e.g. 78.5 or 8.2" value="{{ student.academic.ug.score if student and student.academic and student.academic.ug and student.academic.ug.score else '' }}"/>
           </div>
           <div class="input-group">
             <label style="font-size: 0.8rem; font-weight: 700;">Active Backlogs *</label>
@@ -443,9 +464,9 @@
             <input type="text" name="pg_university" id="field_pg_university" class="form-control" placeholder="e.g. Karnatak University" value="{{ student.academic.pg.university if student and student.academic and student.academic.pg and student.academic.pg.university else 'Karnatak University' }}"/>
           </div>
           <div class="input-group">
-            <label style="font-size: 0.8rem; font-weight: 700;">PG Degree</label>
-            <select name="pg_degree" id="field_pg_degree" class="form-control">
-              <option value="">Select (Optional)</option>
+            <label style="font-size: 0.8rem; font-weight: 700;">PG Degree (MBA / MCA) *</label>
+            <select name="pg_degree" id="field_pg_degree" required class="form-control">
+              <option value="">Select MBA / MCA</option>
               <option value="MCA" {% if student and student.academic and student.academic.pg and student.academic.pg.degree == 'MCA' %}selected{% endif %}>MCA</option>
               <option value="MBA" {% if student and student.academic and student.academic.pg and student.academic.pg.degree == 'MBA' %}selected{% endif %}>MBA</option>
               <option value="M.Tech" {% if student and student.academic and student.academic.pg and student.academic.pg.degree == 'M.Tech' %}selected{% endif %}>M.Tech</option>
@@ -453,18 +474,18 @@
             </select>
           </div>
           <div class="input-group">
-            <label style="font-size: 0.8rem; font-weight: 700;">Specialization</label>
-            <input type="text" name="pg_branch" id="field_pg_branch" class="form-control" placeholder="e.g. MCA / Finance / Marketing" value="{{ student.academic.pg.branch if student and student.academic and student.academic.pg and student.academic.pg.branch else '' }}"/>
+            <label style="font-size: 0.8rem; font-weight: 700;">Specialization *</label>
+            <input type="text" name="pg_branch" id="field_pg_branch" required class="form-control" placeholder="e.g. MCA / Finance / Marketing" value="{{ student.academic.pg.branch if student and student.academic and student.academic.pg and student.academic.pg.branch else '' }}"/>
           </div>
         </div>
         <div class="grid-4-col" style="margin-top: 0.65rem; margin-bottom: 0;">
           <div class="input-group">
-            <label style="font-size: 0.8rem; font-weight: 700;">Passing Year</label>
-            <input type="number" name="pg_year" id="field_pg_year" class="form-control" placeholder="2026" value="{{ student.academic.pg.year if student and student.academic and student.academic.pg and student.academic.pg.year else '2026' }}"/>
+            <label style="font-size: 0.8rem; font-weight: 700;">Passing Year *</label>
+            <input type="number" name="pg_year" id="field_pg_year" required class="form-control" placeholder="2026" value="{{ student.academic.pg.year if student and student.academic and student.academic.pg and student.academic.pg.year else '2026' }}"/>
           </div>
           <div class="input-group">
-            <label style="font-size: 0.8rem; font-weight: 700;">Current PG CGPA</label>
-            <input type="number" step="0.01" name="pg_score" id="field_pg_score" class="form-control" placeholder="e.g. 8.5" value="{{ student.academic.pg.score if student and student.academic and student.academic.pg and student.academic.pg.score else '' }}"/>
+            <label style="font-size: 0.8rem; font-weight: 700;">Current PG % / CGPA *</label>
+            <input type="number" step="0.01" name="pg_score" id="field_pg_score" required class="form-control" placeholder="e.g. 76.5 or 8.5" value="{{ student.academic.pg.score if student and student.academic and student.academic.pg and student.academic.pg.score else '' }}"/>
           </div>
           <div class="input-group">
             <label style="font-size: 0.8rem; font-weight: 700;">Active Backlogs</label>
@@ -523,16 +544,69 @@
         <small class="text-muted">Keywords are scanned by the ATS recruiter engine during automated shortlisting.</small>
       </div>
 
-      <!-- Projects -->
-      <div class="input-group" style="margin-bottom: 1.25rem;">
-        <label style="font-weight: 800; color: var(--text-main);">Major Academic / Professional Projects</label>
-        <textarea
-          name="projects"
-          id="field_projects"
-          rows="2"
-          class="form-control"
-          placeholder="e.g. 1. Placement Portal (Flask, MongoDB). 2. Financial Portfolio Analyzer..."
-        >{{ student.projects if student and student.projects else '' }}</textarea>
+      <!-- Projects (Completed / Ongoing) -->
+      <div class="grid-2-col" style="margin-bottom: 1.25rem;">
+        <div class="input-group" style="margin-bottom: 0;">
+          <label style="font-weight: 800; color: var(--text-main);">Projects (Completed / Ongoing) *</label>
+          <textarea
+            name="projects"
+            id="field_projects"
+            required
+            rows="3"
+            class="form-control"
+            placeholder="e.g. 1. Placement Portal (Completed - Flask/MongoDB). 2. Market Research Study (Ongoing)..."
+          >{{ student.projects if student and student.projects else '' }}</textarea>
+        </div>
+        <div class="input-group" style="margin-bottom: 0;">
+          <label style="font-weight: 800; color: var(--text-main);">Project Status *</label>
+          {% set p_stat = student.project_status if student and student.project_status else 'Completed' %}
+          <select name="project_status" id="field_project_status" required class="form-control" style="margin-bottom: 0.5rem;">
+            <option value="Completed" {% if p_stat == 'Completed' %}selected{% endif %}>Completed</option>
+            <option value="Ongoing" {% if p_stat == 'Ongoing' %}selected{% endif %}>Ongoing</option>
+            <option value="Completed & Ongoing" {% if p_stat == 'Completed & Ongoing' %}selected{% endif %}>Both (Completed &amp; Ongoing)</option>
+          </select>
+          <small class="text-muted">Indicate whether your listed projects are finished or currently in progress.</small>
+        </div>
+      </div>
+
+      <!-- Internship & Experience (If any) -->
+      <div class="grid-2-col" style="margin-bottom: 1.25rem;">
+        <div class="input-group" style="margin-bottom: 0; background: var(--bg); padding: 0.9rem 1rem; border-radius: 12px; border: 1px solid var(--border);">
+          <label style="font-weight: 800; color: var(--text-main);">Internship (If any) *</label>
+          {% set intern_st = student.internship_status if student and student.internship_status else 'None' %}
+          <select name="internship_status" id="field_internship_status" required class="form-control" onchange="toggleOptionalDetail('internship')" style="margin-bottom: 0.55rem;">
+            <option value="None" {% if intern_st == 'None' %}selected{% endif %}>None / No Internship Yet</option>
+            <option value="Completed" {% if intern_st == 'Completed' %}selected{% endif %}>Completed Internship</option>
+            <option value="Ongoing" {% if intern_st == 'Ongoing' %}selected{% endif %}>Ongoing Internship</option>
+          </select>
+          <textarea
+            name="internship_details"
+            id="field_internship_details"
+            rows="2"
+            class="form-control"
+            placeholder="Company name, role &amp; duration (e.g. Infosys - Software Intern, 2 months)"
+            {% if intern_st == 'None' %}style="display: none;"{% else %}required{% endif %}
+          >{{ student.internship_details if student and student.internship_details else '' }}</textarea>
+        </div>
+
+        <div class="input-group" style="margin-bottom: 0; background: var(--bg); padding: 0.9rem 1rem; border-radius: 12px; border: 1px solid var(--border);">
+          <label style="font-weight: 800; color: var(--text-main);">Work Experience (If any) *</label>
+          {% set exp_yrs = student.experience_years if student and student.experience_years else 'Fresher (0 Years)' %}
+          <select name="experience_years" id="field_experience_years" required class="form-control" onchange="toggleOptionalDetail('experience')" style="margin-bottom: 0.55rem;">
+            <option value="Fresher (0 Years)" {% if exp_yrs == 'Fresher (0 Years)' %}selected{% endif %}>Fresher (No Prior Experience)</option>
+            <option value="Less than 1 Year" {% if exp_yrs == 'Less than 1 Year' %}selected{% endif %}>Less than 1 Year</option>
+            <option value="1-2 Years" {% if exp_yrs == '1-2 Years' %}selected{% endif %}>1 – 2 Years</option>
+            <option value="2+ Years" {% if exp_yrs == '2+ Years' %}selected{% endif %}>2+ Years</option>
+          </select>
+          <textarea
+            name="experience_details"
+            id="field_experience_details"
+            rows="2"
+            class="form-control"
+            placeholder="Organization, designation &amp; duration"
+            {% if exp_yrs == 'Fresher (0 Years)' %}style="display: none;"{% else %}required{% endif %}
+          >{{ student.experience_details if student and student.experience_details else '' }}</textarea>
+        </div>
       </div>
 
       <!-- Identity Numbers -->
@@ -567,7 +641,7 @@
       <!-- Addresses -->
       <div class="grid-2-col" style="margin-bottom: 1.5rem;">
         <div class="input-group">
-          <label for="field_permanent_address" style="font-weight: 700;">Permanent Address *</label>
+          <label for="field_permanent_address" style="font-weight: 700;">Home / Permanent Address *</label>
           <textarea
             name="permanent_address"
             id="field_permanent_address"
@@ -961,6 +1035,17 @@ function validateStepFields(stepNum) {
       if (!firstInvalid) firstInvalid = input;
     } else {
       input.classList.remove('input-invalid-highlight');
+    }
+  }
+
+  if (stepNum === 3) {
+    const hasSavedResume = {{ 'true' if (student and student.resume_file_id) else 'false' }};
+    const f1 = document.getElementById('resumeAutoFillInput')?.files?.length || 0;
+    const f2 = document.getElementById('manualResumeInput')?.files?.length || 0;
+    const f3 = document.getElementById('actualFormResumeInput')?.files?.length || 0;
+    if (!hasSavedResume && f1 === 0 && f2 === 0 && f3 === 0) {
+      invalidLabels.push('Master Resume PDF');
+      if (!firstInvalid) firstInvalid = document.getElementById('attachedResumeLabel');
     }
   }
 
@@ -1489,5 +1574,25 @@ document.addEventListener('DOMContentLoaded', function () {
     applySameAddressState(true, false);
   }
 });
+
+function toggleOptionalDetail(kind) {
+  if (kind === 'internship') {
+    const sel = document.getElementById('field_internship_status');
+    const txt = document.getElementById('field_internship_details');
+    if (sel && txt) {
+      const active = sel.value !== 'None';
+      txt.style.display = active ? 'block' : 'none';
+      txt.required = active;
+    }
+  } else if (kind === 'experience') {
+    const sel = document.getElementById('field_experience_years');
+    const txt = document.getElementById('field_experience_details');
+    if (sel && txt) {
+      const active = sel.value !== 'Fresher (0 Years)';
+      txt.style.display = active ? 'block' : 'none';
+      txt.required = active;
+    }
+  }
+}
 </script>
 {% endblock %}

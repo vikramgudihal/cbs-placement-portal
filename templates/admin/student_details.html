@@ -122,6 +122,15 @@
         </div>
         <div class="info-item">
           <div class="info-icon">
+            <i class="ph-bold ph-map-trifold"></i>
+          </div>
+          <div class="info-content">
+            <span class="info-label">Native Place</span>
+            <span class="info-value">{{ student.native_place or 'N/A' }}</span>
+          </div>
+        </div>
+        <div class="info-item">
+          <div class="info-icon">
             <i class="ph-bold ph-globe"></i>
           </div>
           <div class="info-content">
@@ -369,6 +378,9 @@
             <span class="profile-label-title">
               <i class="ph-bold ph-projector-screen"></i> Projects &amp; Certifications
             </span>
+            {% if student.project_status %}
+            <span class="profile-count-pill" style="background: rgba(16, 185, 129, 0.12); color: #047857;">{{ student.project_status }}</span>
+            {% endif %}
             {% if parsed_projects %}
             <span class="profile-count-pill">{{ parsed_projects | length }} {{ 'Project' if (parsed_projects | length) == 1 else 'Projects' }}</span>
             {% endif %}
@@ -402,6 +414,24 @@
             <span class="profile-empty-note">No projects listed yet.</span>
           </div>
           {% endif %}
+        </div>
+
+        <div class="profile-section" style="margin-top: 1rem;">
+          <div class="profile-label profile-label-row">
+            <span class="profile-label-title">
+              <i class="ph-bold ph-buildings"></i> Internship &amp; Work Experience
+            </span>
+          </div>
+          <div class="identity-grid" style="margin-top: 0.45rem;">
+            <div class="identity-item">
+              <span class="identity-label">Internship</span>
+              <span class="identity-value">{{ student.internship_status or 'None' }}{% if student.internship_details %} — {{ student.internship_details }}{% endif %}</span>
+            </div>
+            <div class="identity-item">
+              <span class="identity-label">Experience</span>
+              <span class="identity-value">{{ student.experience_years or 'Fresher (0 Years)' }}{% if student.experience_details %} — {{ student.experience_details }}{% endif %}</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>

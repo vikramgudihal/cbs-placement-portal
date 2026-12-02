@@ -10,7 +10,7 @@
           <span>Candidate Directory</span>
         </div>
         <h1 class="portal-banner-title">All Students Details</h1>
-        <p class="portal-banner-subtitle">Complete list of all registered placement candidates.</p>
+        <p class="portal-banner-subtitle">Department-separated candidate registry sorted cleanly from Roll ID 01.</p>
       </div>
       <div class="portal-banner-actions">
         <a href="{{ url_for('export_students') }}" class="btn-portal-primary">
@@ -26,125 +26,149 @@
   {% include '_branch_switcher.html' %}
 
   <!-- Search Bar -->
-  <div style="margin-bottom: 1.5rem;">
-    <input type="text" id="studentSearch" class="form-control" placeholder="Search by name or email..." 
-           onkeyup="filterStudents()" style="max-width: 400px; padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-input);">
+  <div style="margin-bottom: 1.35rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;">
+    <input type="text" id="studentSearch" class="form-control" placeholder="Search by Roll ID, name, or email..." 
+           onkeyup="filterStudents()" style="max-width: 420px; width: 100%; padding: 0.72rem 1rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-input);">
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; font-size: 0.8rem; font-weight: 700;">
+      {% if active_branch in ['ALL', 'MBA'] %}
+      <span style="padding: 0.35rem 0.8rem; border-radius: 9999px; background: #ede9fe; color: #5b21b6;">MBA: {{ (mba_students|length) if mba_students is defined else 0 }}</span>
+      {% endif %}
+      {% if active_branch in ['ALL', 'MCA'] %}
+      <span style="padding: 0.35rem 0.8rem; border-radius: 9999px; background: #e0f2fe; color: #0369a1;">MCA: {{ (mca_students|length) if mca_students is defined else 0 }}</span>
+      {% endif %}
+    </div>
   </div>
 
   <style>
+    .cohort-section-card {
+      margin-bottom: 1.75rem;
+      padding: 1.25rem 1.35rem;
+      overflow-x: auto;
+    }
+    .cohort-header-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1.5px solid var(--border);
+    }
+    .cohort-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .cohort-table th {
+      padding: 0.72rem 0.65rem;
+      text-align: left;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      border-bottom: 2px solid var(--primary);
+    }
+    .cohort-table td {
+      padding: 0.72rem 0.65rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.86rem;
+    }
     @media (max-width: 768px) {
-      .glass-card-heavy {
-        padding: 0.75rem !important;
-      }
-      #studentsTable thead {
-        display: none !important;
-      }
-      #studentsTable, #studentsTable tbody {
-        display: block !important;
-        width: 100% !important;
-      }
-      #studentsTable tr.student-row {
+      .cohort-section-card { padding: 0.85rem !important; }
+      .cohort-table thead { display: none !important; }
+      .cohort-table, .cohort-table tbody { display: block !important; width: 100% !important; }
+      .cohort-table tr.student-row {
         display: block !important;
         margin-bottom: 0.85rem !important;
         border: 1px solid var(--border) !important;
         border-radius: 12px !important;
         background: var(--surface) !important;
         padding: 0.85rem 1rem !important;
-        box-shadow: 0 2px 6px rgba(0,0,0,0.03) !important;
       }
-      #studentsTable tr.student-row td {
+      .cohort-table tr.student-row td {
         display: block !important;
-        padding: 0.3rem 0 !important;
+        padding: 0.28rem 0 !important;
         border: none !important;
         text-align: left !important;
       }
-      #studentsTable tr.student-row td:last-child {
+      .cohort-table tr.student-row td:last-child {
         border-top: 1px solid var(--border) !important;
-        padding-top: 0.65rem !important;
-        margin-top: 0.4rem !important;
-      }
-      #studentsTable tr.student-row td:last-child > div {
-        display: flex !important;
-        gap: 0.5rem !important;
-        width: 100% !important;
-      }
-      #studentsTable tr.student-row td:last-child a,
-      #studentsTable tr.student-row td:last-child button {
-        flex: 1 !important;
-        min-height: 40px !important;
-        justify-content: center !important;
+        padding-top: 0.6rem !important;
+        margin-top: 0.35rem !important;
       }
     }
   </style>
 
-  <div class="glass-card-heavy" style="padding: 1.5rem; overflow-x: auto;">
-    <table style="width: 100%; border-collapse: collapse;" id="studentsTable">
+  {% macro render_cohort_section(group_list, group_label, badge_bg, badge_fg, section_id) %}
+  <div class="glass-card-heavy cohort-section-card" id="{{ section_id }}">
+    <div class="cohort-header-bar">
+      <div style="display: flex; align-items: center; gap: 0.6rem;">
+        <span style="padding: 0.28rem 0.78rem; border-radius: 9999px; background: {{ badge_bg }}; color: {{ badge_fg }}; font-size: 0.78rem; font-weight: 800;">
+          {{ group_label }}
+        </span>
+        <span style="font-size: 0.84rem; font-weight: 700; color: var(--text-muted);">
+          ({{ group_list|length }} Candidate{{ 's' if group_list|length != 1 else '' }} · Sorted 01–{{ '%02d' % (group_list|length or 1) }})
+        </span>
+      </div>
+    </div>
+
+    <table class="cohort-table" id="studentsTable-{{ section_id }}">
       <thead>
-        <tr style="border-bottom: 2px solid var(--primary);">
-          <th style="padding: 0.75rem; text-align: left;">SI No</th>
-          <th style="padding: 0.75rem; text-align: left;">Student ID</th>
-          <th style="padding: 0.75rem; text-align: left;">Name</th>
-          <th style="padding: 0.75rem; text-align: left;">Email ID</th>
-          <th style="padding: 0.75rem; text-align: left;">Branch</th>
-          <th style="padding: 0.75rem; text-align: left;">CGPA</th>
-          <th style="padding: 0.75rem; text-align: left;">Placement Status</th>
-          <th style="padding: 0.75rem; text-align: center;">Action</th>
+        <tr>
+          <th>SI No</th>
+          <th>Student ID</th>
+          <th>Name</th>
+          <th>Email ID</th>
+          <th>Branch</th>
+          <th>CGPA</th>
+          <th>Placement Status</th>
+          <th style="text-align: center;">Action</th>
         </tr>
       </thead>
       <tbody>
-        {% for student in students %}
-        <tr class="student-row" style="border-bottom: 1px solid var(--border);">
-          <td style="padding: 0.75rem;">{{ loop.index }}</td>
-          <td style="padding: 0.75rem;">
-            <strong>{{ student.student_info.student_id if student.student_info else 'N/A' }}</strong>
+        {% for student in group_list %}
+        <tr class="student-row">
+          <td><strong>{{ '%02d' % loop.index }}</strong></td>
+          <td class="student-sid">
+            <strong>{{ student.student_info.student_id if student.student_info and student.student_info.student_id else 'N/A' }}</strong>
           </td>
-          <td style="padding: 0.75rem;" class="student-name">
-            {{ student.student_info.name if student.student_info else (student.name or 'N/A') }}
+          <td class="student-name">
+            {{ student.student_info.name if student.student_info and student.student_info.name else (student.name or 'N/A') }}
           </td>
-          <td style="padding: 0.75rem;" class="student-email">{{ student.email }}</td>
-          <td style="padding: 0.75rem;">
-            {{ student.student_info.branch if student.student_info else 'N/A' }}
-          </td>
-          <td style="padding: 0.75rem;">
-            {{ student.student_info.cgpa if student.student_info and student.student_info.cgpa else 'N/A' }}
-          </td>
-          <td style="padding: 0.75rem;">
+          <td class="student-email" style="word-break: break-all;">{{ student.email }}</td>
+          <td>{{ student.student_info.branch if student.student_info and student.student_info.branch else (student.branch_code or 'N/A') }}</td>
+          <td>{{ student.student_info.cgpa if student.student_info and student.student_info.cgpa else 'N/A' }}</td>
+          <td>
             {% if student.student_info and student.student_info.placement_status == 'Placed_Pending_Exit' %}
-            <span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #b45309; border: 1px solid rgba(245, 158, 11, 0.3); font-size: 0.75rem; padding: 0.25rem 0.55rem; border-radius: 6px; font-weight: 700; display: inline-flex; align-items: center; gap: 0.3rem;">
-              <i class="ph-bold ph-hourglass"></i> Placed (48h Window)
+            <span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #b45309; border: 1px solid rgba(245, 158, 11, 0.3); font-size: 0.74rem; padding: 0.22rem 0.55rem; border-radius: 6px; font-weight: 700; display: inline-flex; align-items: center; gap: 0.3rem;">
+              <i class="ph-bold ph-hourglass"></i> Placed (48h)
             </span>
-            <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 0.2rem;">
-              {{ student.student_info.placed_company or 'Recruiter' }}
-            </div>
             {% elif student.student_info and student.student_info.placement_status == 'Placed_Archived' %}
-            <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #047857; border: 1px solid rgba(16, 185, 129, 0.3); font-size: 0.75rem; padding: 0.25rem 0.55rem; border-radius: 6px; font-weight: 700; display: inline-flex; align-items: center; gap: 0.3rem;">
-              <i class="ph-bold ph-check-circle"></i> Placed & Exited
+            <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #047857; border: 1px solid rgba(16, 185, 129, 0.3); font-size: 0.74rem; padding: 0.22rem 0.55rem; border-radius: 6px; font-weight: 700; display: inline-flex; align-items: center; gap: 0.3rem;">
+              <i class="ph-bold ph-check-circle"></i> Placed &amp; Exited
             </span>
-            <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 0.2rem;">
-              {{ student.student_info.placed_company or 'Recruiter' }}
-            </div>
             {% else %}
-            <span class="badge" style="background: rgba(59, 130, 246, 0.1); color: #1d4ed8; font-size: 0.75rem; padding: 0.25rem 0.55rem; border-radius: 6px; font-weight: 600;">
+            <span class="badge" style="background: rgba(59, 130, 246, 0.1); color: #1d4ed8; font-size: 0.74rem; padding: 0.22rem 0.55rem; border-radius: 6px; font-weight: 600;">
               Active Candidate
             </span>
             {% endif %}
           </td>
-          <td style="padding: 0.75rem; text-align: center; white-space: nowrap;">
-            <div style="display: flex; gap: 0.4rem; justify-content: center; align-items: center; flex-wrap: wrap;">
-              <a href="{{ url_for('view_student_details', user_id=student._id) }}" class="btn btn-view" style="padding: 0.35rem 0.7rem; font-size: 0.8rem;">
+          <td style="text-align: center; white-space: nowrap;">
+            <div style="display: flex; gap: 0.35rem; justify-content: center; align-items: center; flex-wrap: wrap;">
+              <a href="{{ url_for('view_student_details', user_id=student._id) }}" class="btn btn-view" style="padding: 0.34rem 0.7rem; font-size: 0.78rem;">
                 <i class="ph-bold ph-eye"></i> View
               </a>
               {% if student.student_info and student.student_info.placement_status == 'Placed_Pending_Exit' %}
-              <form action="{{ url_for('admin_student_placement_exit', user_id=student._id) }}" method="POST" onsubmit="return confirm('Immediately complete corporate exit and transition this student out of active drives?');" style="display: inline; margin: 0;">
+              <form action="{{ url_for('admin_student_placement_exit', user_id=student._id) }}" method="POST" onsubmit="return confirm('Complete corporate exit for this student?');" style="display: inline; margin: 0;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                <button type="submit" class="btn btn-sm" style="background: #b45309; color: #fff; border: none; padding: 0.35rem 0.65rem; border-radius: 6px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem;" title="Manually execute placement exit">
+                <button type="submit" class="btn btn-sm" style="background: #b45309; color: #fff; border: none; padding: 0.34rem 0.62rem; border-radius: 6px; font-size: 0.76rem; font-weight: 700; cursor: pointer;">
                   <i class="ph-bold ph-sign-out"></i> Exit
                 </button>
               </form>
               {% elif student.student_info and student.student_info.placement_status == 'Placed_Archived' %}
-              <form action="{{ url_for('admin_student_placement_reinstate', user_id=student._id) }}" method="POST" onsubmit="return confirm('Reinstate student to active candidate status?');" style="display: inline; margin: 0;">
+              <form action="{{ url_for('admin_student_placement_reinstate', user_id=student._id) }}" method="POST" onsubmit="return confirm('Reinstate student to active status?');" style="display: inline; margin: 0;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                <button type="submit" class="btn btn-sm" style="background: rgba(16, 185, 129, 0.15); color: #047857; border: 1px solid rgba(16, 185, 129, 0.4); padding: 0.35rem 0.65rem; border-radius: 6px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem;" title="Reinstate student">
+                <button type="submit" class="btn btn-sm" style="background: rgba(16, 185, 129, 0.15); color: #047857; border: 1px solid rgba(16, 185, 129, 0.4); padding: 0.34rem 0.62rem; border-radius: 6px; font-size: 0.76rem; font-weight: 700; cursor: pointer;">
                   <i class="ph-bold ph-arrow-counter-clockwise"></i> Reinstate
                 </button>
               </form>
@@ -154,28 +178,36 @@
         </tr>
         {% else %}
         <tr>
-          <td colspan="8" style="text-align: center; padding: 3rem; color: var(--text-muted);">
-            <i class="ph-duotone ph-users" style="font-size: 3rem; opacity: 0.5; margin-bottom: 0.5rem;"></i>
-            <p>No students found.</p>
-          </td>
+          <td colspan="8" style="text-align: center; padding: 2rem; color: var(--text-muted);">No candidates found in {{ group_label }}.</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-  
-  <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 1rem; text-align: right;">
-    Total Students: <strong>{{ students|length }}</strong>
+  {% endmacro %}
+
+  {% if active_branch == 'MBA' %}
+    {{ render_cohort_section(mba_students if mba_students is defined else students, 'MBA Students Directory', '#ede9fe', '#5b21b6', 'cohort-mba') }}
+  {% elif active_branch == 'MCA' %}
+    {{ render_cohort_section(mca_students if mca_students is defined else students, 'MCA Students Directory', '#e0f2fe', '#0369a1', 'cohort-mca') }}
+  {% else %}
+    {{ render_cohort_section(mba_students if mba_students is defined else [], 'MBA Cohort (Master of Business Administration)', '#ede9fe', '#5b21b6', 'cohort-mba') }}
+    {{ render_cohort_section(mca_students if mca_students is defined else [], 'MCA Cohort (Master of Computer Applications)', '#e0f2fe', '#0369a1', 'cohort-mca') }}
+  {% endif %}
+
+  <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.5rem; text-align: right;">
+    Total Displayed Candidates: <strong>{{ students|length }}</strong>
   </p>
 </div>
 
 <script>
 function filterStudents() {
-  const query = document.getElementById('studentSearch').value.toLowerCase();
+  const query = (document.getElementById('studentSearch').value || '').toLowerCase();
   document.querySelectorAll('.student-row').forEach(row => {
-    const name = row.querySelector('.student-name').textContent.toLowerCase();
-    const email = row.querySelector('.student-email').textContent.toLowerCase();
-    row.style.display = (name.includes(query) || email.includes(query)) ? '' : 'none';
+    const sid = (row.querySelector('.student-sid')?.textContent || '').toLowerCase();
+    const name = (row.querySelector('.student-name')?.textContent || '').toLowerCase();
+    const email = (row.querySelector('.student-email')?.textContent || '').toLowerCase();
+    row.style.display = (sid.includes(query) || name.includes(query) || email.includes(query)) ? '' : 'none';
   });
 }
 </script>

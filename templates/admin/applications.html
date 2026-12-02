@@ -371,26 +371,29 @@
       }
 
       .applications-streamlined-table td {
-        padding: 0.95rem 0.85rem !important;
+        padding: 0.9rem 0.75rem !important;
+        white-space: normal !important;
         overflow-wrap: anywhere;
         word-break: break-word;
+        overflow: hidden;
+        vertical-align: middle;
       }
 
       .applications-streamlined-table th:first-child,
       .applications-streamlined-table td:first-child {
-        width: 46px !important;
+        width: 42px !important;
         padding-left: 1.35rem !important;
-        padding-right: 0.5rem !important;
+        padding-right: 0.35rem !important;
       }
 
       .applications-streamlined-table th:nth-child(2),
       .applications-streamlined-table td:nth-child(2) {
-        width: 26%;
+        width: 28%;
       }
 
       .applications-streamlined-table th:nth-child(3),
       .applications-streamlined-table td:nth-child(3) {
-        width: 21%;
+        width: 23%;
       }
 
       .applications-streamlined-table th:nth-child(4),
@@ -400,7 +403,7 @@
 
       .applications-streamlined-table th:last-child,
       .applications-streamlined-table td:last-child {
-        width: 22%;
+        width: 20%;
         padding-right: 1.35rem !important;
       }
 
@@ -907,8 +910,8 @@
                   </span>
                   {% endif %}
                 </div>
-                <div style="font-size: 0.76rem; color: var(--text-muted); font-family: monospace;">
-                  {{ sid }} &middot; {{ app.user_info.email if app.user_info and app.user_info.email else app.student_email }}
+                <div style="font-size: 0.75rem; color: var(--text-muted); font-family: monospace; white-space: normal; overflow-wrap: anywhere; word-break: break-word; line-height: 1.35;" title="{{ sid }} · {{ app.user_info.email if app.user_info and app.user_info.email else app.student_email }}">
+                  <strong>{{ sid }}</strong> &middot; {{ app.user_info.email if app.user_info and app.user_info.email else app.student_email }}
                 </div>
                 <div style="display: flex; align-items: center; gap: 0.4rem; margin-top: 0.1rem; flex-wrap: wrap;">
                   {% if app.is_custom_resume and app.resume_file_id %}

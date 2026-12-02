@@ -111,7 +111,7 @@
         border: 2px solid rgba(255, 255, 255, 0.35);
         border-top-color: #ffffff;
         border-radius: 50%;
-        animation: spinGlobalBtn 0.6s linear infinite;
+        animation: spinGlobalBtn 0.85s linear infinite;
         margin-right: 6px;
         vertical-align: middle;
       }
@@ -119,56 +119,91 @@
         to { transform: rotate(360deg); }
       }
 
-      /* Sleek PWA / Mobile Page-Transition Buffering Indicator (Activates only on slow >350ms loads) */
+      /* Clean Glass Buffering Pill (Zero harsh blue backdrop behind logo, laptop-safe cadence) */
       .global-nav-loader {
         position: fixed;
         inset: 0;
-        background: rgba(11, 21, 56, 0.28);
-        backdrop-filter: blur(4px);
-        -webkit-backdrop-filter: blur(4px);
+        background: rgba(248, 250, 252, 0.72);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
         z-index: 99998;
         display: none;
         align-items: center;
         justify-content: center;
         padding: 1.25rem;
       }
+      [data-theme="dark"] .global-nav-loader {
+        background: rgba(15, 23, 42, 0.72);
+      }
       .global-nav-loader.active {
         display: flex;
-        animation: fadeInLoader 0.18s ease forwards;
+        animation: fadeInLoader 0.16s ease forwards;
       }
       .global-nav-loader-pill {
         background: #ffffff;
         color: #0f172a;
         border: 1.5px solid #e2e8f0;
-        border-radius: 18px;
-        padding: 1rem 1.35rem;
+        border-radius: 20px;
+        padding: 0.95rem 1.35rem;
         display: flex;
         align-items: center;
-        gap: 0.85rem;
-        box-shadow: 0 20px 44px -10px rgba(15, 23, 42, 0.28);
-        max-width: 90vw;
+        gap: 0.95rem;
+        box-shadow: 0 20px 44px -10px rgba(15, 23, 42, 0.18);
+        max-width: 92vw;
       }
       .global-nav-loader-icon {
-        width: 38px;
-        height: 38px;
-        border-radius: 10px;
-        background: linear-gradient(135deg, #0b1538, #1e3a8a);
-        padding: 4px;
+        position: relative;
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        background: #ffffff;
+        padding: 3px;
         display: flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
+        box-shadow: 0 2px 10px rgba(37, 99, 235, 0.14);
+      }
+      .global-nav-loader-icon::before {
+        content: "";
+        position: absolute;
+        inset: -3px;
+        border-radius: 50%;
+        border: 2.5px solid #e2e8f0;
+        border-top-color: #2563eb;
+        border-right-color: #0ea5e9;
+        animation: spinGlobalBtn 0.95s linear infinite;
       }
       .global-nav-loader-icon img {
         width: 100%;
         height: 100%;
         object-fit: contain;
         background: #ffffff;
-        border-radius: 7px;
-        padding: 2px;
+        border-radius: 50%;
+      }
+      .loader-shimmer-track {
+        width: 140px;
+        height: 4px;
+        background: #e2e8f0;
+        border-radius: 9999px;
+        overflow: hidden;
+        margin-top: 6px;
+        position: relative;
+      }
+      .loader-shimmer-bar {
+        position: absolute;
+        inset: 0;
+        width: 45%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, #2563eb, #06b6d4);
+        animation: loaderSlide 1.15s ease-in-out infinite;
+      }
+      @keyframes loaderSlide {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(240%); }
       }
       @keyframes fadeInLoader {
-        from { opacity: 0; transform: scale(0.96); }
+        from { opacity: 0; transform: scale(0.97); }
         to { opacity: 1; transform: scale(1); }
       }
     </style>
@@ -180,14 +215,12 @@
     <div id="globalNavLoader" class="global-nav-loader" aria-live="polite">
       <div class="global-nav-loader-pill">
         <div class="global-nav-loader-icon">
-          <img src="{{ url_for('static', filename='images/cbs_official_seal.png') }}?v={{ asset_version }}" alt="Chetan Business School" style="border-radius: 50%; background: #ffffff; object-fit: contain;" onerror="this.src='{{ url_for('static', filename='images/logo_crest.png') }}'">
+          <img src="{{ url_for('static', filename='images/cbs_official_seal.png') }}?v={{ asset_version }}" alt="Chetan Business School" onerror="this.src='{{ url_for('static', filename='images/logo_crest.png') }}'">
         </div>
         <div style="text-align: left;">
-          <div style="font-size: 0.88rem; font-weight: 800; color: #0f172a; line-height: 1.2;">Loading CBS 3i-cell</div>
-          <div style="font-size: 0.74rem; font-weight: 600; color: #64748b; display: flex; align-items: center; gap: 0.35rem; margin-top: 2px;">
-            <span class="btn-spinner" style="border-color: rgba(37,99,235,0.22); border-top-color: #2563eb; margin-right: 2px;"></span>
-            <span>Preparing workspace...</span>
-          </div>
+          <div style="font-size: 0.9rem; font-weight: 800; color: #0f172a; line-height: 1.2;">CBS 3i-cell</div>
+          <div style="font-size: 0.74rem; font-weight: 600; color: #64748b; margin-top: 2px;">Opening workspace...</div>
+          <div class="loader-shimmer-track"><div class="loader-shimmer-bar"></div></div>
         </div>
       </div>
     </div>
@@ -656,15 +689,19 @@
 
     <!-- ── LOGOUT MODAL ────────────────────────────────────── -->
     <div id="logoutModal" class="modal-overlay" style="display: none;">
-      <div class="modal-content">
-        <div style="width:56px;height:56px;background:rgba(239,68,68,0.1);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 1rem;font-size:1.75rem;color:var(--danger);">
+      <div class="modal-content" style="max-width: 410px; width: 92vw; border-radius: 22px; padding: 1.85rem 1.65rem; border: 1.5px solid var(--border, #e2e8f0); box-shadow: 0 25px 55px -12px rgba(15, 23, 42, 0.28); text-align: center;">
+        <div style="width: 60px; height: 60px; background: linear-gradient(135deg, #fee2e2, #fecdd3); border: 1.5px solid #fda4af; border-radius: 18px; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem; font-size: 1.75rem; color: #e11d48; box-shadow: 0 8px 20px -6px rgba(225, 29, 72, 0.28);">
           <i class="ph-bold ph-sign-out"></i>
         </div>
-        <h3>Confirm Logout</h3>
-        <p>Are you sure you want to log out of your session?</p>
-        <div class="modal-actions">
-          <button onclick="confirmLogout()" class="btn btn-danger">Logout</button>
-          <button onclick="closeLogoutModal()" class="btn btn-secondary">Cancel</button>
+        <div style="display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.7rem; border-radius: 9999px; background: #f1f5f9; color: #475569; font-size: 0.72rem; font-weight: 700; margin-bottom: 0.65rem;">
+          <i class="ph-bold ph-user-circle"></i>
+          <span>{{ role_display_label }} Session</span>
+        </div>
+        <h3 style="margin: 0 0 0.4rem 0; font-size: 1.2rem; font-weight: 800; color: var(--text-main, #0f172a);">Sign Out of CBS 3i-cell?</h3>
+        <p style="margin: 0 0 1.35rem 0; font-size: 0.86rem; color: var(--text-muted, #64748b); line-height: 1.5;">You can log back in anytime with your registered CBS credentials.</p>
+        <div class="modal-actions" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem; margin-top: 0;">
+          <button type="button" onclick="closeLogoutModal()" class="btn btn-secondary" style="border-radius: 12px; padding: 0.65rem 1rem; font-weight: 700; justify-content: center;">Stay Here</button>
+          <button type="button" onclick="confirmLogout()" class="btn btn-danger" style="border-radius: 12px; padding: 0.65rem 1rem; font-weight: 700; justify-content: center; box-shadow: 0 6px 16px -4px rgba(220, 38, 38, 0.4);">Yes, Logout</button>
         </div>
       </div>
     </div>
@@ -886,8 +923,13 @@
         const navLoader = document.getElementById('globalNavLoader');
         let progressTimer = null;
         let navBufferTimer = null;
+        let failsafeTimer = null;
 
         function startProgress(showBufferingOverlay) {
+          if (failsafeTimer) {
+            clearTimeout(failsafeTimer);
+            failsafeTimer = null;
+          }
           if (bar) {
             bar.classList.add('active');
             bar.style.width = '35%';
@@ -899,19 +941,29 @@
               }, 350);
             }, 120);
           }
-          // Show crisp buffering overlay if server takes >350ms (unless dedicated login overlay is active)
+          // Show clean buffering pill if navigation takes >450ms (never on login page or file downloads)
           if (showBufferingOverlay && navLoader && !document.getElementById('authLoadingOverlay')) {
             if (navBufferTimer) clearTimeout(navBufferTimer);
             navBufferTimer = setTimeout(() => {
               navLoader.classList.add('active');
-            }, 350);
+            }, 450);
           }
+          // Failsafe auto-dismiss at 4.5s so slow/cancelled/download requests never freeze the screen
+          failsafeTimer = setTimeout(completeProgress, 4500);
         }
 
         function completeProgress() {
+          if (progressTimer) {
+            clearTimeout(progressTimer);
+            progressTimer = null;
+          }
           if (navBufferTimer) {
             clearTimeout(navBufferTimer);
             navBufferTimer = null;
+          }
+          if (failsafeTimer) {
+            clearTimeout(failsafeTimer);
+            failsafeTimer = null;
           }
           if (navLoader) navLoader.classList.remove('active');
           if (!bar) return;
@@ -922,24 +974,37 @@
           }, 150);
         }
 
-        // 1. Instant click response on all internal navigation links
+        // 1. Instant click response on internal page navigations ONLY (skip downloads / files / modals / hash)
         document.addEventListener('click', function(e) {
           if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
           const link = e.target.closest('a[href]');
           if (link && link.href && !link.target && !link.hasAttribute('download')) {
             try {
+              const rawHref = link.getAttribute('href') || '';
+              if (rawHref.startsWith('#') || rawHref.startsWith('javascript:')) return;
               const url = new URL(link.href, window.location.origin);
-              if (url.origin === window.location.origin && !url.hash.startsWith('#') && !link.getAttribute('href').startsWith('#')) {
+              const lowerPath = (url.pathname || '').toLowerCase();
+              const isDownload = (
+                lowerPath.includes('/export') ||
+                lowerPath.includes('export-') ||
+                lowerPath.startsWith('/files/') ||
+                /\.(csv|xlsx|xls|pdf|docx|zip)$/i.test(lowerPath)
+              );
+              if (url.origin === window.location.origin && !url.hash.startsWith('#') && !isDownload) {
                 startProgress(true);
               }
             } catch(err) {}
           }
         }, { passive: true });
 
-        // 2. Instant 0ms visual submit feedback on all forms (Login, Signup, Filter, Dashboard)
+        // 2. Instant 0ms visual submit feedback on non-download forms
         document.addEventListener('submit', function(e) {
           const form = e.target;
           if (e.defaultPrevented || (form.checkValidity && !form.checkValidity())) return;
+          const actionStr = (form.getAttribute('action') || '').toLowerCase();
+          if (actionStr.includes('/export') || actionStr.includes('export-')) {
+            return;
+          }
           startProgress(true);
 
           const btn = form.querySelector('button[type="submit"], input[type="submit"]');
@@ -954,6 +1019,10 @@
         });
 
         window.addEventListener('load', completeProgress);
+        window.addEventListener('popstate', completeProgress);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') completeProgress();
+        });
         window.addEventListener('pageshow', function() {
           completeProgress();
           document.querySelectorAll('button[data-orig-html], input[data-orig-html]').forEach(btn => {

@@ -395,16 +395,22 @@
     overflow: hidden;
     margin-bottom: 2rem;
     box-shadow: var(--shadow-sm);
+    max-width: 100%;
   }
 
   .fluid-card-container .table-responsive-container {
-    padding: 0.75rem 1.4rem 0.35rem;
+    padding: 0.75rem 1rem 0.5rem;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .fluid-card-container .tpo-table {
+    width: 100%;
     border: 1px solid var(--border);
     border-radius: 14px;
-    overflow: hidden;
+    border-collapse: separate;
+    border-spacing: 0;
   }
 
   [data-theme="dark"] .fluid-card-container {
@@ -416,8 +422,10 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 1.25rem 1.75rem;
+    padding: 1.15rem 1.4rem;
     border-bottom: 1px solid var(--border);
+    gap: 0.75rem;
+    flex-wrap: wrap;
   }
 
   .table-header-title {
@@ -432,15 +440,15 @@
   .tpo-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.88rem;
+    font-size: 0.86rem;
   }
 
   .tpo-table th {
-    padding: 0.85rem 1.25rem;
+    padding: 0.8rem 0.9rem;
     background: var(--bg);
     color: var(--text-muted);
     font-weight: 700;
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     border-bottom: 1px solid var(--border);
@@ -448,9 +456,32 @@
   }
 
   .tpo-table td {
-    padding: 1rem 1.25rem;
+    padding: 0.85rem 0.9rem;
     border-bottom: 1px solid var(--border);
     vertical-align: middle;
+  }
+
+  @media (max-width: 960px) {
+    .fluid-card-container .tpo-table thead { display: none; }
+    .fluid-card-container .tpo-table,
+    .fluid-card-container .tpo-table tbody,
+    .fluid-card-container .tpo-table tr,
+    .fluid-card-container .tpo-table td {
+      display: block;
+      width: 100%;
+    }
+    .fluid-card-container .tpo-table tr {
+      border-bottom: 1.5px solid var(--border);
+      padding: 0.75rem 0;
+    }
+    .fluid-card-container .tpo-table td {
+      padding: 0.4rem 0.75rem !important;
+      border-bottom: none;
+      text-align: left !important;
+    }
+    .fluid-card-container .tpo-table td:last-child > div {
+      justify-content: flex-start !important;
+    }
   }
 
   .tpo-table tr:hover {
@@ -707,43 +738,66 @@
         <button type="button" onclick="closeAdminAlertModal()" style="position: absolute; top: 0.75rem; right: 0.75rem; width: 32px; height: 32px; border-radius: 50%; background: rgba(217, 119, 6, 0.14); border: none; font-size: 1.3rem; color: #92400e; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0;" title="Close">&times;</button>
       </div>
 
+      <!-- Department Filter Tabs inside Approval Modal (All | MBA | MCA | Staff) -->
+      <div style="padding: 0.65rem 1.15rem; background: #f8fafc; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; flex-shrink: 0;">
+        <button type="button" class="auth-tab-btn active" onclick="filterApprovalQueue('ALL', this)" style="padding: 0.36rem 0.82rem; border-radius: 9999px; font-size: 0.76rem; font-weight: 800; border: 1px solid #cbd5e1; background: #1e40af; color: #ffffff; cursor: pointer;">
+          All ({{ pending_counts.all if pending_counts is defined else pending_students|length }})
+        </button>
+        <button type="button" class="auth-tab-btn" onclick="filterApprovalQueue('MBA', this)" style="padding: 0.36rem 0.82rem; border-radius: 9999px; font-size: 0.76rem; font-weight: 800; border: 1px solid #ddd6fe; background: #f5f3ff; color: #5b21b6; cursor: pointer;">
+          MBA ({{ pending_counts.mba if pending_counts is defined else 0 }})
+        </button>
+        <button type="button" class="auth-tab-btn" onclick="filterApprovalQueue('MCA', this)" style="padding: 0.36rem 0.82rem; border-radius: 9999px; font-size: 0.76rem; font-weight: 800; border: 1px solid #bae6fd; background: #e0f2fe; color: #0369a1; cursor: pointer;">
+          MCA ({{ pending_counts.mca if pending_counts is defined else 0 }})
+        </button>
+        {% if pending_counts is defined and pending_counts.staff > 0 %}
+        <button type="button" class="auth-tab-btn" onclick="filterApprovalQueue('STAFF', this)" style="padding: 0.36rem 0.82rem; border-radius: 9999px; font-size: 0.76rem; font-weight: 800; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;">
+          Staff ({{ pending_counts.staff }})
+        </button>
+        {% endif %}
+      </div>
+
       <!-- Modal Body (Scrollable List) -->
-      <div class="priority-auth-modal-body modal-scroll-body" style="padding: 1rem 1.15rem; overflow-y: auto; flex: 1 1 auto; min-height: 0; max-height: 62vh; display: flex; flex-direction: column; gap: 0.75rem; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;">
+      <div class="priority-auth-modal-body modal-scroll-body" style="padding: 0.9rem 1.15rem; overflow-y: auto; flex: 1 1 auto; min-height: 0; max-height: 58vh; display: flex; flex-direction: column; gap: 0.65rem; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;">
         {% if urgent_notifications %}
-        <div style="background: rgba(239, 68, 68, 0.08); border: 1.5px solid rgba(239, 68, 68, 0.3); border-left: 4px solid #dc2626; border-radius: 10px; padding: 0.65rem 0.85rem; display: flex; align-items: center; gap: 0.55rem; flex-shrink: 0;">
-          <i class="ph-fill ph-warning-circle" style="color: #dc2626; font-size: 1.2rem; flex-shrink: 0;"></i>
-          <span style="font-size: 0.8rem; color: #991b1b; font-weight: 700;">
+        <div style="background: rgba(239, 68, 68, 0.08); border: 1.5px solid rgba(239, 68, 68, 0.3); border-left: 4px solid #dc2626; border-radius: 10px; padding: 0.6rem 0.85rem; display: flex; align-items: center; gap: 0.55rem; flex-shrink: 0;">
+          <i class="ph-fill ph-warning-circle" style="color: #dc2626; font-size: 1.15rem; flex-shrink: 0;"></i>
+          <span style="font-size: 0.78rem; color: #991b1b; font-weight: 700;">
             Urgent approval reminder active! Student(s) have requested immediate portal access.
           </span>
         </div>
         {% endif %}
 
         {% for user in pending_students %}
-        <div style="display: flex; flex-direction: column; gap: 0.65rem; padding: 0.9rem 1rem; background: var(--surface, #ffffff); border: 1.5px solid {% if user.has_urgent_reminder %}#f59e0b{% else %}var(--border, #e2e8f0){% endif %}; border-left: 4px solid {% if user.has_urgent_reminder %}#dc2626{% else %}#2563eb{% endif %}; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); flex-shrink: 0;">
-          <div style="display: flex; align-items: center; gap: 0.75rem;">
-            <div style="width: 40px; height: 40px; border-radius: 10px; background: {% if user.role == 'student' %}rgba(37, 99, 235, 0.12){% else %}rgba(124, 58, 237, 0.12){% endif %}; color: {% if user.role == 'student' %}#2563eb{% else %}#7c3aed{% endif %}; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1rem; flex-shrink: 0;">
+        {% set btag = user.branch_tag or ('STAFF' if user.role != 'student' else 'OTHER') %}
+        <div class="approval-queue-card" data-branch-tag="{{ btag }}" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.7rem; padding: 0.82rem 0.95rem; background: var(--surface, #ffffff); border: 1.5px solid {% if user.has_urgent_reminder %}#f59e0b{% else %}var(--border, #e2e8f0){% endif %}; border-left: 4px solid {% if btag == 'MBA' %}#7c3aed{% elif btag == 'MCA' %}#0284c7{% elif user.has_urgent_reminder %}#dc2626{% else %}#475569{% endif %}; border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.03); flex-shrink: 0;">
+          <div style="display: flex; align-items: center; gap: 0.72rem; flex: 1 1 260px; min-width: 0;">
+            <div style="width: 38px; height: 38px; border-radius: 10px; background: {% if btag == 'MBA' %}rgba(124, 58, 237, 0.12){% elif btag == 'MCA' %}rgba(2, 132, 199, 0.12){% else %}rgba(71, 85, 105, 0.12){% endif %}; color: {% if btag == 'MBA' %}#6d28d9{% elif btag == 'MCA' %}#0369a1{% else %}#334155{% endif %}; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.95rem; flex-shrink: 0;">
               {{ (user.email or 'U')[0]|upper }}
             </div>
             <div style="flex: 1; min-width: 0;">
-              <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
-                <strong style="font-size: 0.92rem; color: var(--text-main, #0f172a); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+              <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+                <strong style="font-size: 0.9rem; color: var(--text-main, #0f172a);">
                   {{ (user.student_info.name if user.student_info and user.student_info.name else None) or user.name or user.full_name or user.email }}
                 </strong>
-                <span class="badge" style="background: {% if user.role == 'student' %}#eff6ff; color: #1d4ed8{% else %}#f5f3ff; color: #6d28d9{% endif %}; font-size: 0.68rem; padding: 0.12rem 0.45rem; text-transform: uppercase; font-weight: 700; border-radius: 4px;">
-                  {{ user.role if user.role == 'student' else user.admin_level or 'Admin' }}
-                </span>
+                {% if btag == 'MBA' %}
+                <span class="badge" style="background: #ede9fe; color: #5b21b6; font-size: 0.67rem; padding: 0.12rem 0.5rem; font-weight: 800; border-radius: 9999px;">MBA</span>
+                {% elif btag == 'MCA' %}
+                <span class="badge" style="background: #e0f2fe; color: #0369a1; font-size: 0.67rem; padding: 0.12rem 0.5rem; font-weight: 800; border-radius: 9999px;">MCA</span>
+                {% else %}
+                <span class="badge" style="background: #f1f5f9; color: #334155; font-size: 0.67rem; padding: 0.12rem 0.5rem; text-transform: uppercase; font-weight: 800; border-radius: 9999px;">{{ user.admin_level or user.role }}</span>
+                {% endif %}
                 {% if user.has_urgent_reminder %}
-                <span class="badge" style="background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; font-size: 0.68rem; padding: 0.12rem 0.45rem; font-weight: 700; border-radius: 4px;">
+                <span class="badge" style="background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; font-size: 0.67rem; padding: 0.1rem 0.45rem; font-weight: 700; border-radius: 9999px;">
                   🚨 Urgent
                 </span>
                 {% endif %}
               </div>
 
-              <div style="font-size: 0.78rem; color: var(--text-muted, #64748b); margin-top: 0.25rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              <div style="font-size: 0.75rem; color: var(--text-muted, #64748b); margin-top: 0.2rem; display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
                 <span style="word-break: break-all;">{{ user.email }}</span>
                 {% if user.student_info and user.student_info.student_id %}
-                <span style="font-family: monospace; font-weight: 700; color: #1e40af; background: #dbeafe; padding: 0.1rem 0.4rem; border-radius: 4px; letter-spacing: 0.03em;">
-                  Roll: {{ user.student_info.student_id }}
+                <span style="font-family: monospace; font-weight: 700; color: #1e40af; background: #dbeafe; padding: 0.08rem 0.38rem; border-radius: 4px; letter-spacing: 0.02em;">
+                  {{ user.student_info.student_id }}
                 </span>
                 {% endif %}
                 <span>&bull; {{ user.created_at.strftime('%d %b %Y, %H:%M') if user.created_at and user.created_at.strftime is defined else 'Recently' }}</span>
@@ -751,17 +805,17 @@
             </div>
           </div>
 
-          <!-- Actions: Side by side on mobile for easy thumb reach -->
-          <div style="display: flex; align-items: center; gap: 0.5rem; width: 100%; margin-top: 0.25rem;">
+          <!-- Compact Side-by-Side Approve / Reject Actions -->
+          <div style="display: flex; align-items: center; gap: 0.45rem; flex: 0 1 auto; min-width: 170px;">
             <form action="{{ url_for('approve_user', user_id=user._id) }}" method="POST" style="margin: 0; flex: 1;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-              <button type="submit" class="btn btn-success btn-sm" style="font-size: 0.8rem; padding: 0.5rem 0.75rem; font-weight: 700; width: 100%; justify-content: center; display: inline-flex; align-items: center; gap: 0.35rem; border-radius: 8px;">
+              <button type="submit" class="btn btn-success btn-sm" style="font-size: 0.76rem; padding: 0.42rem 0.75rem; font-weight: 700; width: 100%; justify-content: center; display: inline-flex; align-items: center; gap: 0.3rem; border-radius: 8px; white-space: nowrap;">
                 <i class="ph-bold ph-check"></i> Approve
               </button>
             </form>
             <form action="{{ url_for('reject_user', user_id=user._id) }}" method="POST" onsubmit="return confirm('Reject and remove this registration?');" style="margin: 0; flex: 1;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-              <button type="submit" class="btn btn-danger btn-sm" style="font-size: 0.8rem; padding: 0.5rem 0.75rem; font-weight: 700; width: 100%; justify-content: center; display: inline-flex; align-items: center; gap: 0.35rem; border-radius: 8px;">
+              <button type="submit" class="btn btn-danger btn-sm" style="font-size: 0.76rem; padding: 0.42rem 0.75rem; font-weight: 700; width: 100%; justify-content: center; display: inline-flex; align-items: center; gap: 0.3rem; border-radius: 8px; white-space: nowrap;">
                 <i class="ph-bold ph-x"></i> Reject
               </button>
             </form>
@@ -774,15 +828,19 @@
           <span style="font-size: 0.8rem;">No pending approvals remaining in the queue.</span>
         </div>
         {% endfor %}
+        <div id="approvalEmptyFilterMsg" style="display: none; text-align: center; padding: 2rem 1rem; color: var(--text-muted); font-size: 0.84rem; font-weight: 600;">
+          No pending registrations in this department tab.
+        </div>
       </div>
 
       <!-- Modal Footer -->
       <div class="priority-auth-modal-footer" style="padding: 0.85rem 1.15rem; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.02); flex-shrink: 0;">
-        <form action="{{ url_for('batch_approve_students') }}" method="POST" onsubmit="return confirm('Approve all pending students in 1 click?');" style="margin: 0; flex: 1 1 180px; min-width: 0;">
+        <form action="{{ url_for('batch_approve_students') }}" method="POST" onsubmit="return confirm('Approve all matching pending students in 1 click?');" style="margin: 0; flex: 1 1 180px; min-width: 0;">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
           <input type="hidden" name="approve_all" value="true"/>
-          <button type="submit" class="btn btn-primary btn-sm" style="background: #d97706; border-color: #d97706; font-size: 0.8rem; font-weight: 700; width: 100%; justify-content: center;">
-            <i class="ph-bold ph-check-double"></i> 1-Click Approve All ({{ pending_students|length }})
+          <input type="hidden" name="branch_scope" id="approvalModalBranchScope" value="ALL"/>
+          <button type="submit" id="btnApproveAllScope" class="btn btn-primary btn-sm" style="background: #d97706; border-color: #d97706; font-size: 0.8rem; font-weight: 700; width: 100%; justify-content: center;">
+            <i class="ph-bold ph-check-double"></i> <span id="lblApproveAllScope">1-Click Approve All ({{ pending_students|length }})</span>
           </button>
         </form>
 
@@ -797,6 +855,45 @@
     function closeAdminAlertModal() {
       const modal = document.getElementById('superAdminAlertModal');
       if (modal) modal.style.display = 'none';
+    }
+
+    function filterApprovalQueue(tag, btnEl) {
+      document.querySelectorAll('.auth-tab-btn').forEach(b => {
+        b.style.background = b.textContent.includes('MBA') ? '#f5f3ff' : (b.textContent.includes('MCA') ? '#e0f2fe' : '#ffffff');
+        b.style.color = b.textContent.includes('MBA') ? '#5b21b6' : (b.textContent.includes('MCA') ? '#0369a1' : '#334155');
+        b.classList.remove('active');
+      });
+      if (btnEl) {
+        btnEl.classList.add('active');
+        btnEl.style.background = '#1e40af';
+        btnEl.style.color = '#ffffff';
+      }
+
+      let visible = 0;
+      document.querySelectorAll('.approval-queue-card').forEach(card => {
+        const cTag = card.getAttribute('data-branch-tag');
+        if (tag === 'ALL' || cTag === tag) {
+          card.style.display = 'flex';
+          visible++;
+        } else {
+          card.style.display = 'none';
+        }
+      });
+
+      const emptyEl = document.getElementById('approvalEmptyFilterMsg');
+      if (emptyEl) emptyEl.style.display = (visible === 0) ? 'block' : 'none';
+
+      const scopeInput = document.getElementById('approvalModalBranchScope');
+      const scopeLabel = document.getElementById('lblApproveAllScope');
+      if (scopeInput && scopeLabel) {
+        if (tag === 'MBA' || tag === 'MCA') {
+          scopeInput.value = tag;
+          scopeLabel.textContent = `1-Click Approve ${tag} Only (${visible})`;
+        } else {
+          scopeInput.value = 'ALL';
+          scopeLabel.textContent = `1-Click Approve All ({{ pending_students|length }})`;
+        }
+      }
     }
   </script>
   {% endif %}
@@ -1044,10 +1141,10 @@
       <table class="tpo-table" style="width: 100%; table-layout: auto;">
         <thead>
           <tr>
-            <th style="min-width: 240px;">Company &amp; Role</th>
-            <th style="width: 160px;">Schedule &amp; Cutoff</th>
-            <th style="width: 140px; text-align: center;">Applicants</th>
-            <th style="width: 290px; text-align: right;">Operations</th>
+            <th>Company &amp; Role</th>
+            <th>Schedule &amp; Cutoff</th>
+            <th style="text-align: center;">Applicants</th>
+            <th style="text-align: right;">Operations</th>
           </tr>
         </thead>
         <tbody>
@@ -1097,14 +1194,14 @@
             </td>
 
             <td style="text-align: right;">
-              <div style="display: inline-flex; gap: 0.35rem; justify-content: flex-end; align-items: center; flex-wrap: nowrap;">
-                <button type="button" onclick="openLiveApplicantsModal('{{ j._id }}')" class="btn-tpo-action" style="color: #1d4ed8; background: #eff6ff; border-color: #bfdbfe; padding: 0.35rem 0.7rem; font-size: 0.76rem; cursor: pointer;" title="Inspect Live Candidate List">
+              <div style="display: flex; gap: 0.35rem; justify-content: flex-end; align-items: center; flex-wrap: wrap;">
+                <button type="button" onclick="openLiveApplicantsModal('{{ j._id }}')" class="btn-tpo-action" style="color: #1d4ed8; background: #eff6ff; border-color: #bfdbfe; padding: 0.34rem 0.62rem; font-size: 0.74rem; cursor: pointer;" title="Inspect Live Candidate List">
                   <i class="ph-bold ph-eye"></i> View Applied
                 </button>
-                <a href="{{ url_for('view_job_applications', job_id=j._id) }}" class="btn-tpo-action" title="View Candidate Pipeline" style="padding: 0.35rem 0.7rem; font-size: 0.76rem;">
+                <a href="{{ url_for('view_job_applications', job_id=j._id) }}" class="btn-tpo-action" title="View Candidate Pipeline" style="padding: 0.34rem 0.62rem; font-size: 0.74rem;">
                   <i class="ph-bold ph-users-three"></i> Pipeline
                 </a>
-                <a href="{{ url_for('export_job_stages_excel', job_id=j._id) }}" class="btn-tpo-action" style="color: #047857; background: #ecfdf5; border-color: #a7f3d0; padding: 0.35rem 0.7rem; font-size: 0.76rem;" title="Download Stage Progression Excel (.xlsx)">
+                <a href="{{ url_for('export_job_stages_excel', job_id=j._id) }}" class="btn-tpo-action" style="color: #047857; background: #ecfdf5; border-color: #a7f3d0; padding: 0.34rem 0.62rem; font-size: 0.74rem;" title="Download Stage Progression Excel (.xlsx)">
                   <i class="ph-bold ph-file-xls"></i> Excel
                 </a>
               </div>

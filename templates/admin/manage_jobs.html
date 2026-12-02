@@ -168,17 +168,19 @@
   .modern-drives-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
-    gap: 1.75rem;
+    gap: 1.35rem;
+    align-items: stretch;
   }
 
   .drive-hub-card {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 22px;
-    padding: 1.75rem;
+    border-radius: 20px;
+    padding: 1.4rem 1.45rem;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    gap: 0.85rem;
     box-shadow: var(--shadow-sm);
     transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     position: relative;
@@ -300,55 +302,74 @@
     color: var(--job-indigo);
   }
 
-  /* Dates Meta Box */
-  .drive-dates-meta {
+  .drive-jd-preview-snippet {
     font-size: 0.8rem;
     color: var(--text-muted);
+    line-height: 1.48;
+    margin: 0.25rem 0 0.85rem 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.55rem 0.75rem;
+  }
+
+  /* Dates Meta Box */
+  .drive-dates-meta {
+    font-size: 0.78rem;
+    color: var(--text-muted);
     border-top: 1px solid var(--border);
-    padding-top: 0.85rem;
-    margin-bottom: 1.25rem;
+    padding-top: 0.75rem;
+    margin-bottom: 0;
     display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.85rem;
     justify-content: space-between;
   }
 
-  /* Redesigned Drive Card Actions - Professional 2-Tier Modular Toolbar */
+  /* Redesigned Drive Card Actions - Scalable Wrapping Toolbar */
   .drive-actions-wrapper {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
     border-top: 1px solid var(--border);
-    padding-top: 1rem;
-    margin-top: 1rem;
+    padding-top: 0.9rem;
+    margin-top: auto;
     width: 100%;
   }
 
   .drive-actions-row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.45rem;
     width: 100%;
+    flex-wrap: wrap;
   }
 
   .drive-actions-row.top-tier {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.45rem;
+    flex-wrap: wrap;
   }
 
-  .drive-actions-row.top-tier .btn-drive-action.edit {
+  .drive-actions-row.top-tier .btn-drive-action {
     flex: 1 1 auto;
   }
 
   .drive-actions-row.top-tier form {
     margin: 0;
-    display: flex;
-    flex: 0 0 auto;
+    display: inline-flex;
+    flex: 0 1 auto;
   }
 
   .drive-actions-row.export-tier {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.5rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
     width: 100%;
   }
 
@@ -356,11 +377,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.4rem;
-    height: 38px;
-    padding: 0 0.85rem;
+    gap: 0.35rem;
+    min-height: 36px;
+    padding: 0.42rem 0.72rem;
     border-radius: 9px;
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 600;
     white-space: nowrap;
     text-decoration: none;
@@ -370,7 +391,8 @@
     cursor: pointer;
     transition: all 0.18s ease-in-out;
     box-sizing: border-box;
-    line-height: 1;
+    line-height: 1.15;
+    max-width: 100%;
   }
 
   .btn-drive-action i {
@@ -720,6 +742,13 @@
           {% endif %}
         </div>
 
+        <!-- Concise JD Summary (Prevents Tall Card Whitespace Void) -->
+        {% if job.description %}
+        <div class="drive-jd-preview-snippet" title="{{ job.description }}">
+          {{ job.description }}
+        </div>
+        {% endif %}
+
         <!-- Schedule Meta -->
         <div class="drive-dates-meta">
           <span>Created: <strong>{{ job.created_at.strftime('%d %b %Y') if job.created_at else 'Recently' }}</strong></span>
@@ -731,17 +760,20 @@
 
       <!-- Action Toolbar -->
       <div class="drive-actions-wrapper">
-        <!-- Top Tier: Drive Administration -->
+        <!-- Top Tier: Drive Administration & Student Preview -->
         <div class="drive-actions-row top-tier">
-          <button type="button" class="btn-drive-action" onclick="openLiveApplicantsModal('{{ job._id }}')" style="background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe;" title="See who applied on-screen without downloading Excel">
-            <i class="ph-bold ph-eye"></i> View Applicants ({{ job.applicant_count or 0 }})
+          <button type="button" class="btn-drive-action" onclick="openJobStudentPreview({{ loop.index0 }})" style="background: #f5f3ff; color: #5b21b6; border-color: #ddd6fe;" title="Preview how this drive looks on the student side & inspect posted details">
+            <i class="ph-bold ph-student"></i> Student Preview
           </button>
-          <button class="btn-drive-action edit" onclick="openJobModal({{ loop.index0 }})" title="Edit Recruitment Drive Details">
-            <i class="ph-bold ph-pencil-simple"></i> Edit Drive
+          <button type="button" class="btn-drive-action" onclick="openLiveApplicantsModal('{{ job._id }}')" style="background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe;" title="See who applied on-screen without downloading Excel">
+            <i class="ph-bold ph-users"></i> Applied ({{ job.applicant_count or 0 }})
+          </button>
+          <button type="button" class="btn-drive-action edit" onclick="openJobModal({{ loop.index0 }})" title="Edit Recruitment Drive Details">
+            <i class="ph-bold ph-pencil-simple"></i> Edit
           </button>
 
           {% if job.status != 'published' %}
-          <button class="btn-drive-action publish" onclick="publishJobAction('{{ job._id }}')" title="Publish Drive Live">
+          <button type="button" class="btn-drive-action publish" onclick="publishJobAction('{{ job._id }}')" title="Publish Drive Live">
             <i class="ph-bold ph-megaphone"></i> Publish
           </button>
           {% endif %}
@@ -1154,6 +1186,108 @@
   document.getElementById('jobModal').addEventListener('click', (e) => {
     if (e.target === e.currentTarget) closeJobModal();
   });
+
+  function openJobStudentPreview(cardIndex) {
+    const card = document.querySelectorAll('.job-card-item')[cardIndex];
+    if (!card) return;
+    const job = JSON.parse(card.dataset.job || '{}');
+    const modal = document.getElementById('jobStudentPreviewModal');
+    if (!modal) return;
+
+    const comp = job.company_name || 'Company';
+    document.getElementById('pvAvatar').textContent = comp[0] ? comp[0].toUpperCase() : 'C';
+    document.getElementById('pvCompany').textContent = comp;
+    document.getElementById('pvLocation').textContent = job.location || 'Campus / Pan-India';
+    document.getElementById('pvRole').textContent = job.role || 'Campus Drive';
+    document.getElementById('pvAudience').textContent = job.audience_label || 'MCA / MBA';
+    document.getElementById('pvPackage').textContent = job.package || 'Disclosed in Drive';
+    document.getElementById('pvDriveDate').textContent = job.drive_date ? String(job.drive_date).slice(0, 10) : 'Scheduled';
+    document.getElementById('pvMinCgpa').textContent = 'Min ' + (job.min_cgpa || '0.0') + ' CGPA';
+    document.getElementById('pvCgpaPolicy').textContent = (job.cgpa_policy === 'soft_alert_allow')
+      ? 'Low CGPA allowed with alert note'
+      : 'Strict CGPA Cutoff (Locked if below)';
+    document.getElementById('pvDescription').textContent = job.description || 'No description provided.';
+    document.getElementById('pvStatusBadge').textContent = (job.status || 'draft').toUpperCase();
+    document.getElementById('pvExpiry').textContent = job.expires_at ? String(job.expires_at).slice(0, 10) : 'Open until drive';
+
+    const attachBox = document.getElementById('pvAttachmentLink');
+    if (job.attachment_id) {
+      attachBox.href = '/files/' + job.attachment_id;
+      attachBox.style.display = 'inline-flex';
+    } else {
+      attachBox.style.display = 'none';
+    }
+    const extBox = document.getElementById('pvExternalLink');
+    if (job.external_url || job.url) {
+      extBox.href = job.external_url || job.url;
+      extBox.style.display = 'inline-flex';
+    } else {
+      extBox.style.display = 'none';
+    }
+
+    modal.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeJobStudentPreview() {
+    const modal = document.getElementById('jobStudentPreviewModal');
+    if (modal) modal.style.display = 'none';
+    document.body.style.overflow = '';
+  }
 </script>
+
+<!-- Student Card & Posted Details Preview Modal (For Super Admin, Admin & Faculty) -->
+<div id="jobStudentPreviewModal" class="modal-overlay" style="display: none; z-index: 12000; padding: 1rem;" onclick="if(event.target===this) closeJobStudentPreview()">
+  <div style="background: var(--surface, #ffffff); border: 1.5px solid var(--border, #e2e8f0); border-radius: 22px; width: 100%; max-width: 540px; max-height: 90vh; overflow-y: auto; box-shadow: 0 25px 60px -12px rgba(15,23,42,0.35);">
+    <div style="padding: 1rem 1.35rem; background: linear-gradient(135deg, #1e3a8a 0%, #312e81 100%); color: #ffffff; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;">
+      <div>
+        <div style="font-size: 0.7rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #93c5fd;">Student Portal Card Preview</div>
+        <div style="font-size: 0.96rem; font-weight: 800;">How Students View This Drive (<span id="pvStatusBadge">PUBLISHED</span>)</div>
+      </div>
+      <button type="button" onclick="closeJobStudentPreview()" style="width: 32px; height: 32px; border-radius: 50%; border: none; background: rgba(255,255,255,0.18); color: #ffffff; font-size: 1.15rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">&times;</button>
+    </div>
+
+    <div style="padding: 1.35rem;">
+      <div style="border: 1.5px solid var(--border, #e2e8f0); border-radius: 16px; padding: 1.25rem; background: #ffffff; box-shadow: 0 4px 14px rgba(15,23,42,0.05);">
+        <div style="display: flex; align-items: center; gap: 0.85rem; margin-bottom: 0.85rem;">
+          <div id="pvAvatar" style="width: 46px; height: 46px; border-radius: 12px; background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; font-weight: 800; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">C</div>
+          <div>
+            <div id="pvCompany" style="font-size: 0.9rem; font-weight: 700; color: #475569;"></div>
+            <div style="font-size: 0.76rem; color: #64748b;"><i class="ph-bold ph-map-pin"></i> <span id="pvLocation"></span></div>
+          </div>
+        </div>
+        <h3 id="pvRole" style="margin: 0 0 0.5rem 0; font-size: 1.12rem; font-weight: 800; color: #0f172a;"></h3>
+        <div style="margin-bottom: 0.85rem;">
+          <span id="pvAudience" style="display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.22rem 0.65rem; border-radius: 9999px; font-size: 0.72rem; font-weight: 800; background: #ede9fe; color: #5b21b6;"></span>
+        </div>
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.75rem 0.9rem; display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; gap: 0.5rem; flex-wrap: wrap;">
+          <div>
+            <div style="font-size: 0.68rem; text-transform: uppercase; font-weight: 700; color: #64748b;">Compensation</div>
+            <div id="pvPackage" style="font-size: 1rem; font-weight: 800; color: #0f172a;"></div>
+          </div>
+          <div style="text-align: right;">
+            <div style="font-size: 0.68rem; text-transform: uppercase; font-weight: 700; color: #64748b;">Drive Schedule</div>
+            <div id="pvDriveDate" style="font-size: 0.82rem; font-weight: 700; color: #0f172a;"></div>
+          </div>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem; margin-bottom: 0.85rem; flex-wrap: wrap; gap: 0.4rem;">
+          <span style="padding: 0.22rem 0.6rem; border-radius: 6px; background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; font-weight: 700;" id="pvMinCgpa"></span>
+          <span style="font-size: 0.74rem; color: #475569; font-weight: 600;">Expires: <strong id="pvExpiry"></strong></span>
+        </div>
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 3.5px solid #2563eb; border-radius: 10px; padding: 0.85rem 1rem;">
+          <div style="font-size: 0.78rem; font-weight: 800; color: #1e3a8a; margin-bottom: 0.4rem;"><i class="ph-bold ph-file-text"></i> Role Overview &amp; Job Description</div>
+          <div id="pvDescription" style="font-size: 0.82rem; color: #334155; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; max-height: 170px; overflow-y: auto;"></div>
+          <div style="font-size: 0.74rem; color: #475569; margin-top: 0.65rem; padding-top: 0.5rem; border-top: 1px dashed #cbd5e1;">
+            <strong>Policy:</strong> <span id="pvCgpaPolicy"></span>
+          </div>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.6rem;">
+            <a id="pvAttachmentLink" href="#" target="_blank" style="display: none; align-items: center; gap: 0.3rem; font-size: 0.76rem; font-weight: 700; padding: 0.35rem 0.7rem; border-radius: 8px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; text-decoration: none;"><i class="ph-bold ph-file-pdf"></i> Download JD PDF</a>
+            <a id="pvExternalLink" href="#" target="_blank" style="display: none; align-items: center; gap: 0.3rem; font-size: 0.76rem; font-weight: 700; padding: 0.35rem 0.7rem; border-radius: 8px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; text-decoration: none;"><i class="ph-bold ph-arrow-square-out"></i> Company Portal</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 {% include 'admin/_applicants_modal.html' %}
 {% endblock %}

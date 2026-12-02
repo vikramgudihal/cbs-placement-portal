@@ -1649,3 +1649,40 @@ table th, table td {
     padding: 0.78rem 0.9rem !important;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════
+   GLOBAL LAPTOP/DESKTOP COMFORT & ZERO RIGHT-SIDE BUTTON CLIPPING
+   ══════════════════════════════════════════════════════════════ */
+@media (min-width: 1025px) and (max-width: 1380px) {
+  :root {
+    --sidebar-w: 222px;
+  }
+  .app-content {
+    padding: 1.25rem 1.35rem !important;
+  }
+  .tpo-operations-container,
+  .container {
+    max-width: 100% !important;
+  }
+}
+
+.table-responsive-container,
+.data-table-container,
+.glass-card-heavy {
+  max-width: 100%;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table-responsive-container::-webkit-scrollbar,
+.data-table-container::-webkit-scrollbar,
+.glass-card-heavy::-webkit-scrollbar {
+  height: 7px;
+}
+
+.table-responsive-container::-webkit-scrollbar-thumb,
+.data-table-container::-webkit-scrollbar-thumb,
+.glass-card-heavy::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
