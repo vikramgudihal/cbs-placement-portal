@@ -1985,7 +1985,20 @@ class TestUserFixes(unittest.TestCase):
             self.assertEqual(mca_jobs.status_code, 200)
             self.assertIn(b'Google India', mca_jobs.data)
             self.assertNotIn(b'Deloitte Consulting', mca_jobs.data)
-            print("[PASS] GUESTMBA / GUESTMCA branch-scoped demos and clean non-celebrity MBA & MCA names verified.")
+            self.assertIn(b'id="jobDetailsModal"', mca_jobs.data)
+            self.assertIn(b'openJobDetailsModal', mca_jobs.data)
+            self.assertNotIn(b'class="drive-details-drawer"', mca_jobs.data)
+
+            mca_anns = gmca.get('/student/announcements')
+            self.assertEqual(mca_anns.status_code, 200)
+            self.assertIn(b'id="studentNoticeDetailModal"', mca_anns.data)
+            self.assertIn(b'openNoticeDetailModal', mca_anns.data)
+
+            with open('templates/admin/manage_announcements.html', encoding='utf-8') as f:
+                ma = f.read()
+            self.assertIn('id="adminNoticeDetailModal"', ma)
+            self.assertIn('openAdminNoticeDetail', ma)
+            print("[PASS] GUESTMBA / GUESTMCA branch-scoped demos, clean batch names, and student/admin detail popups verified.")
         finally:
             app_mod.app.config['TESTING'] = prev_testing
             app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf

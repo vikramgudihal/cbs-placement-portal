@@ -323,11 +323,15 @@
 
   .th-notice-content {
     font-size: 0.94rem;
-    line-height: 1.7;
+    line-height: 1.65;
     color: var(--text-main);
     white-space: pre-wrap;
     opacity: 0.92;
-    margin-bottom: 1.5rem;
+    margin-bottom: 1.15rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
   /* 4. Rich Media & Attachment Showcase */
@@ -707,14 +711,29 @@
   {% if announcements %}
   <div class="th-stream-container" id="noticesContainer">
     {% for ann in announcements %}
-    {% set cat = (ann.category or 'General')|lower %}
-    {% set priority = ann.priority or 'normal' %}
+    {% set cat = (ann.get('category') or 'General')|lower %}
+    {% set priority = (ann.get('priority') or 'normal')|string %}
+    {% set ann_date_str = ann.created_at.strftime('%d %B %Y') if ann.get('created_at') and ann.created_at.strftime is defined else ((ann.get('created_at')|string)[:10] if ann.get('created_at') else 'Recently') %}
+    {% set ann_payload = {
+      'title': (ann.get('title') or 'Circular')|string,
+      'content': (ann.get('content') or '')|string,
+      'category': (ann.get('category') or 'General')|string,
+      'audience': (ann.get('audience_label') or 'Both (MBA & MCA)')|string,
+      'priority': priority,
+      'date': ann_date_str|string,
+      'attachment_view_url': url_for('file_serving.view_file_inline', file_id=ann.get('attachment_id')) if ann.get('attachment_id') else '',
+      'attachment_dl_url': url_for('file_serving.serve_file', file_id=ann.get('attachment_id')) if ann.get('attachment_id') else '',
+      'attachment_type': (ann.get('attachment_type') or '')|string,
+      'attachment_name': (ann.get('attachment_filename') or 'Official Circular Document')|string,
+      'external_url': (ann.get('external_url') or '')|string
+    } %}
 
     <article 
       class="th-notice-card {{ priority }} notice-item"
       data-category="{{ cat }}"
       data-priority="{{ priority }}"
       data-text="{{ (ann.title ~ ' ' ~ ann.content ~ ' ' ~ (ann.category or ''))|lower }}"
+      data-notice="{{ ann_payload | tojson | forceescape }}"
     >
       <!-- Card Top Metadata Header -->
       <div class="th-card-header">
@@ -828,7 +847,7 @@
       </div>
       {% endif %}
 
-      <!-- Card Footer Attribution -->
+      <!-- Card Footer Attribution & View Popup -->
       <footer class="th-card-footer">
         <div class="th-author-info">
           <div class="th-author-avatar">
@@ -837,8 +856,12 @@
           <span>Issued by: <strong>Training &amp; Placement Office (3i-cell)</strong></span>
         </div>
 
-        <div>
-          <span>Target Audience: <strong>{{ 'All Registered Candidates' if ann.target_all_students else 'Eligible Batch' }}</strong></span>
+        <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+          <span>Target: <strong>{{ ann.audience_label or ('All Registered Candidates' if ann.target_all_students else 'Eligible Batch') }}</strong></span>
+          <button type="button" class="th-btn-doc primary" onclick="openNoticeDetailModal(this)" title="View Full Notice Details in Popup">
+            <i class="ph-bold ph-eye"></i>
+            <span>View Details</span>
+          </button>
         </div>
       </footer>
     </article>
@@ -871,6 +894,35 @@
   </div>
   {% endif %}
 
+</div>
+
+<!-- Student Circular Details Popup Modal -->
+<div id="studentNoticeDetailModal" style="display: none; position: fixed; inset: 0; z-index: 2450; background: rgba(15, 23, 42, 0.76); backdrop-filter: blur(8px); align-items: center; justify-content: center; padding: 1.25rem;" onclick="if(event.target===this) closeNoticeDetailModal();">
+  <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 20px; width: 100%; max-width: 660px; max-height: 90vh; overflow-y: auto; padding: 1.65rem; box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.42);">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); margin-bottom: 1rem;">
+      <div>
+        <div style="display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; margin-bottom: 0.45rem;">
+          <span id="ndModalCategory" class="th-badge general">General</span>
+          <span id="ndModalAudience" class="th-badge" style="background: #ede9fe; color: #5b21b6; border-color: #ddd6fe;">Both</span>
+          <span id="ndModalPriority" class="th-badge priority-urgent" style="display: none;">Urgent</span>
+          <span id="ndModalDate" style="font-size: 0.78rem; color: var(--text-muted); font-weight: 600;"></span>
+        </div>
+        <h2 id="ndModalTitle" style="font-size: 1.25rem; font-weight: 900; color: var(--text-main); margin: 0; line-height: 1.35;">Circular Title</h2>
+      </div>
+      <button type="button" onclick="closeNoticeDetailModal()" style="background: var(--bg); border: 1px solid var(--border); border-radius: 10px; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.15rem; color: var(--text-muted); cursor: pointer; flex-shrink: 0;" aria-label="Close">
+        <i class="ph-bold ph-x"></i>
+      </button>
+    </div>
+
+    <div id="ndModalContent" style="background: var(--bg); border: 1px solid var(--border); border-left: 3.5px solid var(--th-indigo); border-radius: 12px; padding: 1rem 1.15rem; font-size: 0.92rem; line-height: 1.7; color: var(--text-main); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 300px; overflow-y: auto; margin-bottom: 1rem;"></div>
+
+    <div id="ndModalActions" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.65rem; border-top: 1px solid var(--border); padding-top: 1rem;">
+      <div id="ndModalLinks" style="display: flex; flex-wrap: wrap; gap: 0.5rem;"></div>
+      <button type="button" onclick="closeNoticeDetailModal()" style="padding: 0.55rem 1.1rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text-main); font-weight: 700; font-size: 0.84rem; cursor: pointer; margin-left: auto;">
+        Close
+      </button>
+    </div>
+  </div>
 </div>
 
 <!-- Interactive Document / Image Lightbox Modal -->
@@ -980,8 +1032,86 @@
     document.body.style.overflow = '';
   }
 
+  function openNoticeDetailModal(btnEl) {
+    const card = btnEl.closest('.notice-item');
+    if (!card || !card.dataset.notice) return;
+    let d;
+    try {
+      d = JSON.parse(card.dataset.notice);
+    } catch (err) {
+      return;
+    }
+
+    document.getElementById('ndModalTitle').textContent = d.title || 'Circular';
+    const catEl = document.getElementById('ndModalCategory');
+    const cLow = (d.category || 'general').toLowerCase();
+    catEl.textContent = d.category || 'General';
+    catEl.className = 'th-badge ' + (cLow === 'placement' ? 'placement' : (cLow === 'academic' ? 'academic' : 'general'));
+
+    document.getElementById('ndModalAudience').textContent = d.audience || 'Both (MBA & MCA)';
+    document.getElementById('ndModalDate').textContent = d.date ? ('• ' + d.date) : '';
+
+    const prioEl = document.getElementById('ndModalPriority');
+    if (d.priority === 'urgent') {
+      prioEl.style.display = 'inline-flex';
+      prioEl.className = 'th-badge priority-urgent';
+      prioEl.textContent = 'Urgent Priority';
+    } else if (d.priority === 'high') {
+      prioEl.style.display = 'inline-flex';
+      prioEl.className = 'th-badge priority-high';
+      prioEl.textContent = 'High Priority';
+    } else {
+      prioEl.style.display = 'none';
+    }
+
+    document.getElementById('ndModalContent').textContent = d.content || '';
+
+    const linksWrap = document.getElementById('ndModalLinks');
+    linksWrap.innerHTML = '';
+    if (d.attachment_view_url) {
+      const btnPrev = document.createElement('button');
+      btnPrev.type = 'button';
+      btnPrev.className = 'th-btn-doc primary';
+      btnPrev.innerHTML = '<i class="ph-bold ph-eye"></i> <span>Preview Attachment</span>';
+      btnPrev.onclick = () => {
+        closeNoticeDetailModal();
+        openLightbox(d.attachment_view_url, d.title, d.attachment_type || 'pdf');
+      };
+      linksWrap.appendChild(btnPrev);
+
+      const aDl = document.createElement('a');
+      aDl.href = d.attachment_dl_url || d.attachment_view_url;
+      aDl.setAttribute('download', '');
+      aDl.className = 'th-btn-doc';
+      aDl.innerHTML = '<i class="ph-bold ph-download-simple"></i> <span>Download File</span>';
+      linksWrap.appendChild(aDl);
+    }
+    if (d.external_url) {
+      const aExt = document.createElement('a');
+      aExt.href = d.external_url;
+      aExt.target = '_blank';
+      aExt.rel = 'noopener noreferrer';
+      aExt.className = 'th-btn-doc';
+      aExt.innerHTML = '<i class="ph-bold ph-arrow-square-out"></i> <span>Official Link</span>';
+      linksWrap.appendChild(aExt);
+    }
+
+    const modal = document.getElementById('studentNoticeDetailModal');
+    modal.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeNoticeDetailModal() {
+    const modal = document.getElementById('studentNoticeDetailModal');
+    if (modal) modal.style.display = 'none';
+    document.body.style.overflow = '';
+  }
+
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeLightbox();
+    if (e.key === 'Escape') {
+      closeNoticeDetailModal();
+      closeLightbox();
+    }
   });
 </script>
 {% endblock %}

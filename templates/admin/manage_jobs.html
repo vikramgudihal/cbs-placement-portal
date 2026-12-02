@@ -762,8 +762,8 @@
       <div class="drive-actions-wrapper">
         <!-- Top Tier: Drive Administration & Student Preview -->
         <div class="drive-actions-row top-tier">
-          <button type="button" class="btn-drive-action" onclick="openJobStudentPreview({{ loop.index0 }})" style="background: #f5f3ff; color: #5b21b6; border-color: #ddd6fe;" title="Preview how this drive looks on the student side & inspect posted details">
-            <i class="ph-bold ph-student"></i> Student Preview
+          <button type="button" class="btn-drive-action" onclick="openJobStudentPreview({{ loop.index0 }})" style="background: #f5f3ff; color: #5b21b6; border-color: #ddd6fe;" title="View Full Details &amp; Student Card Preview in Popup">
+            <i class="ph-bold ph-eye"></i> View / Preview
           </button>
           <button type="button" class="btn-drive-action" onclick="openLiveApplicantsModal('{{ job._id }}')" style="background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe;" title="See who applied on-screen without downloading Excel">
             <i class="ph-bold ph-users"></i> Applied ({{ job.applicant_count or 0 }})

@@ -117,12 +117,12 @@
   .drive-card {
     background: #ffffff;
     border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 1.35rem;
+    border-radius: 14px;
+    padding: 1.25rem;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 1rem;
+    gap: 0.85rem;
     transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
     max-width: 100%;
@@ -654,11 +654,36 @@
   <!-- ══════════════════════════════════════════════════════════ -->
   <div class="drives-grid" id="drivesGridView">
     {% for job in jobs %}
-    {% set is_applied = job._id|string in applied_job_ids_str %}
-    {% set job_min_cgpa = (job.min_cgpa|float) if (job.min_cgpa is defined and job.min_cgpa is not none and job.min_cgpa != '') else 0.0 %}
-    {% set stud_cgpa = (student.cgpa|float) if (student and student.cgpa is defined and student.cgpa is not none and student.cgpa != '') else 0.0 %}
-    {% set is_eligible = stud_cgpa >= job_min_cgpa %}
-    {% set is_dream = (job.package and '10' in job.package) or (job.package and ('1' in job.package or '2' in job.package or '3' in job.package) and 'LPA' in job.package) %}
+    {% set is_applied = (job._id|string in applied_job_ids_str) %}
+    {% set job_min_cgpa = (job.get('min_cgpa')|float) if (job.get('min_cgpa') is not none and job.get('min_cgpa') != '') else 0.0 %}
+    {% set stud_cgpa = (student.get('cgpa')|float) if (student and student.get('cgpa') is not none and student.get('cgpa') != '') else 0.0 %}
+    {% set is_eligible = (stud_cgpa >= job_min_cgpa) %}
+    {% set pkg_str = (job.get('package') or '')|string %}
+    {% set is_dream = ('10' in pkg_str) or (('1' in pkg_str or '2' in pkg_str or '3' in pkg_str) and 'LPA' in pkg_str) %}
+    {% set drive_sched_str = job.drive_date.strftime('%d %b %Y') if job.get('drive_date') and job.get('drive_date') is not string and job.drive_date.strftime is defined else ((job.get('drive_date')|string)[:10] if job.get('drive_date') else 'Scheduled') %}
+    {% set deadline_str = job.expires_at.strftime('%d %b %Y') if job.get('expires_at') and job.get('expires_at') is not string and job.expires_at.strftime is defined else ((job.get('deadline')|string)[:10] if job.get('deadline') else 'Open until drive') %}
+    {% set jd_payload = {
+      'id': job._id|string,
+      'company': (job.get('company_name') or 'Recruiter')|string,
+      'role': (job.get('role') or 'Role')|string,
+      'location': (job.get('location') or 'Multiple Locations')|string,
+      'employment_type': (job.get('employment_type') or 'Full-Time Campus')|string,
+      'package': (pkg_str or 'Disclosed in Drive'),
+      'min_cgpa': job_min_cgpa,
+      'stud_cgpa': stud_cgpa,
+      'is_eligible': true if is_eligible else false,
+      'is_applied': true if is_applied else false,
+      'is_dream': true if is_dream else false,
+      'cgpa_policy': (job.get('cgpa_policy') or 'strict')|string,
+      'cgpa_policy_label': (job.get('cgpa_policy_label') or 'Strict Cutoff')|string,
+      'audience_label': (job.get('audience_label') or 'MCA Only')|string,
+      'drive_date': drive_sched_str|string,
+      'deadline': deadline_str|string,
+      'description': ((job.get('description') or 'Official job brochure issued by recruiter. Contact placement coordinator for details.')|string)|trim,
+      'attachment_url': url_for('file_serving.serve_file', file_id=job.get('attachment_id')) if job.get('attachment_id') else '',
+      'external_url': (job.get('external_url') or '')|string,
+      'reqs': job.get('custom_requirements') or {}
+    } %}
 
     <div class="drive-card {% if not is_eligible %}is-locked{% endif %}"
          data-company="{{ job.company_name | lower }}"
@@ -667,6 +692,7 @@
          data-eligible="{{ 'yes' if is_eligible else 'no' }}"
          data-applied="{{ 'yes' if is_applied else 'no' }}"
          data-package="{{ job.package or '' }}"
+         data-detail="{{ jd_payload | tojson | forceescape }}"
          id="grid-drive-{{ job._id }}">
       
       <!-- Top: Avatar & Company Info -->
@@ -759,47 +785,9 @@
           </span>
           {% endif %}
 
-          <button type="button" class="btn-details-toggle" id="btn-details-grid-{{ job._id }}" onclick="toggleDetails('grid-{{ job._id }}', this)" title="View Job Description">
-            <span>Details</span> <i class="ph-bold ph-caret-down"></i>
+          <button type="button" class="btn-details-toggle" id="btn-details-grid-{{ job._id }}" onclick="openJobDetailsModal('{{ job._id }}')" title="View Drive Details in Popup">
+            <i class="ph-bold ph-eye"></i> <span>Details</span>
           </button>
-        </div>
-
-        <!-- Collapsible JD Drawer for Grid Card -->
-        <div class="drive-details-drawer" id="drawer-grid-{{ job._id }}">
-          <div class="drawer-section-header">
-            <span class="drawer-section-header-left">
-              <i class="ph-bold ph-file-text"></i> Role Overview &amp; Job Description
-            </span>
-          </div>
-          <p class="drawer-jd-body">{{ (job.description or 'Official job brochure issued by recruiter. Contact placement coordinator for details.') | trim }}</p>
-          <div class="drawer-meta-grid">
-            <div class="drawer-meta-cell">
-              <strong>Target Cohort</strong>
-              <span>{{ job.audience_label or 'MCA Only' }}</span>
-            </div>
-            <div class="drawer-meta-cell">
-              <strong>Apply Deadline</strong>
-              <span>{{ job.expires_at.strftime('%d %b %Y') if job.expires_at and job.expires_at is not string and job.expires_at.strftime is defined else ((job.deadline|string)[:10] if job.deadline else 'Open until drive') }}</span>
-            </div>
-            <div class="drawer-meta-cell">
-              <strong>Eligibility</strong>
-              <span>Min {{ job.min_cgpa or '0.0' }} CGPA · {{ job.cgpa_policy_label or 'Strict Cutoff' }}</span>
-            </div>
-          </div>
-          {% if job.attachment_id or job.external_url %}
-          <div class="drawer-actions-bar">
-            {% if job.attachment_id %}
-            <a href="{{ url_for('file_serving.serve_file', file_id=job.attachment_id) }}" target="_blank" class="btn-jd-pill">
-              <i class="ph-bold ph-file-pdf" style="color: #dc2626;"></i> Download JD PDF
-            </a>
-            {% endif %}
-            {% if job.external_url %}
-            <a href="{{ job.external_url }}" target="_blank" class="btn-jd-pill">
-              <i class="ph-bold ph-arrow-square-out"></i> Company Portal
-            </a>
-            {% endif %}
-          </div>
-          {% endif %}
         </div>
       </div>
 
@@ -905,48 +893,9 @@
         </span>
         {% endif %}
 
-        <button type="button" class="btn-details-toggle" id="btn-details-list-{{ job._id }}" onclick="toggleDetails('list-{{ job._id }}', this)" title="View Job Description & Brochure">
-          <span>Details</span> <i class="ph-bold ph-caret-down"></i>
+        <button type="button" class="btn-details-toggle" id="btn-details-list-{{ job._id }}" onclick="openJobDetailsModal('{{ job._id }}')" title="View Job Description &amp; Brochure in Popup">
+          <i class="ph-bold ph-eye"></i> <span>Details</span>
         </button>
-      </div>
-
-      <!-- Collapsible JD Drawer for List View -->
-      <div class="drive-details-drawer" id="drawer-list-{{ job._id }}">
-        <div class="drawer-section-header">
-          <span class="drawer-section-header-left">
-            <i class="ph-bold ph-file-text"></i> Job Description &amp; Eligibility Guidelines
-          </span>
-        </div>
-        <p class="drawer-jd-body">{{ (job.description or 'Official job brochure issued by recruiter. Contact placement coordinator for detailed round schedules and syllabus.') | trim }}</p>
-
-        <div class="drawer-meta-grid">
-          <div class="drawer-meta-cell">
-            <strong>Target Cohort</strong>
-            <span>{{ job.audience_label or 'MCA Only' }}</span>
-          </div>
-          <div class="drawer-meta-cell">
-            <strong>Application Deadline</strong>
-            <span>{{ job.expires_at.strftime('%d %b %Y') if job.expires_at and job.expires_at is not string and job.expires_at.strftime is defined else ((job.deadline|string)[:10] if job.deadline else 'Open until drive commencement') }}</span>
-          </div>
-          <div class="drawer-meta-cell">
-            <strong>Eligibility Rule</strong>
-            <span>Min {{ job.min_cgpa or '0.0' }} CGPA · {{ job.cgpa_policy_label or 'Strict Cutoff' }}</span>
-          </div>
-        </div>
-        {% if job.attachment_id or job.external_url %}
-        <div class="drawer-actions-bar">
-          {% if job.attachment_id %}
-          <a href="{{ url_for('file_serving.serve_file', file_id=job.attachment_id) }}" target="_blank" class="btn-jd-pill">
-            <i class="ph-bold ph-file-pdf" style="color: #dc2626;"></i> Download JD PDF
-          </a>
-          {% endif %}
-          {% if job.external_url %}
-          <a href="{{ job.external_url }}" target="_blank" class="btn-jd-pill">
-            <i class="ph-bold ph-arrow-square-out"></i> Open Company Portal ↗
-          </a>
-          {% endif %}
-        </div>
-        {% endif %}
       </div>
     </div>
     {% endfor %}
@@ -960,6 +909,68 @@
   </div>
   {% endif %}
 
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!-- CLEAN JOB DETAILS POPUP MODAL                              -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<div id="jobDetailsModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); z-index: 9998; align-items: center; justify-content: center; padding: 1.25rem;" onclick="if(event.target===this) closeJobDetailsModal();">
+  <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 20px; width: 100%; max-width: 640px; max-height: 90vh; overflow-y: auto; padding: 1.65rem; box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.42); position: relative;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); margin-bottom: 1.1rem;">
+      <div style="display: flex; align-items: center; gap: 0.85rem; min-width: 0;">
+        <div id="jdModalAvatar" class="company-avatar" style="width: 48px; height: 48px; font-size: 1.2rem;">C</div>
+        <div style="min-width: 0;">
+          <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+            <span id="jdModalCompany" style="font-size: 0.82rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em;">Company</span>
+            <span id="jdModalAudience" class="audience-badge-pill is-both">Both</span>
+            <span id="jdModalDream" class="dream-pill" style="display: none;">★ Dream Drive</span>
+          </div>
+          <h2 id="jdModalRole" style="font-size: 1.22rem; font-weight: 900; color: var(--text-main); margin: 0.2rem 0 0 0; line-height: 1.3;">Role Title</h2>
+        </div>
+      </div>
+      <button type="button" onclick="closeJobDetailsModal()" style="background: var(--bg); border: 1px solid var(--border); border-radius: 10px; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.15rem; color: var(--text-muted); cursor: pointer; flex-shrink: 0;" aria-label="Close popup">
+        <i class="ph-bold ph-x"></i>
+      </button>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 0.65rem; margin-bottom: 1rem;">
+      <div class="drawer-meta-cell"><strong>Compensation</strong><span id="jdModalPackage" style="font-weight: 800; color: var(--text-main);">Disclosed</span></div>
+      <div class="drawer-meta-cell"><strong>Location</strong><span id="jdModalLocation" style="font-weight: 700; color: var(--text-main);">Campus</span></div>
+      <div class="drawer-meta-cell"><strong>Drive Date</strong><span id="jdModalDriveDate" style="font-weight: 700; color: var(--text-main);">Scheduled</span></div>
+      <div class="drawer-meta-cell"><strong>Deadline</strong><span id="jdModalDeadline" style="font-weight: 700; color: #dc2626;">Open</span></div>
+      <div class="drawer-meta-cell"><strong>Job Type</strong><span id="jdModalEmpType" style="font-weight: 700; color: var(--text-main);">Full-Time</span></div>
+      <div class="drawer-meta-cell"><strong>Eligibility</strong><span id="jdModalEligibility" style="font-weight: 700; color: var(--text-main);">Min 0.0</span></div>
+    </div>
+
+    <div id="jdModalAlertBanner" style="display: none; margin-bottom: 1rem; padding: 0.6rem 0.85rem; border-radius: 10px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.8rem; font-weight: 700; align-items: center; gap: 0.45rem;">
+      <i class="ph-bold ph-warning-circle"></i>
+      <span id="jdModalAlertText"></span>
+    </div>
+
+    <div style="background: var(--bg); border: 1px solid var(--border); border-left: 3.5px solid var(--primary); border-radius: 12px; padding: 1rem 1.1rem; margin-bottom: 1.15rem;">
+      <div style="font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--primary); margin-bottom: 0.45rem; display: flex; align-items: center; gap: 0.35rem;">
+        <i class="ph-bold ph-file-text"></i> Role Overview &amp; Job Description
+      </div>
+      <p id="jdModalDescription" style="margin: 0; font-size: 0.86rem; color: var(--text-main); line-height: 1.65; white-space: pre-line; overflow-wrap: anywhere; max-height: 230px; overflow-y: auto;"></p>
+    </div>
+
+    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.65rem; border-top: 1px solid var(--border); padding-top: 1rem;">
+      <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+        <a id="jdModalPdfBtn" href="#" target="_blank" class="btn-jd-pill" style="display: none;">
+          <i class="ph-bold ph-file-pdf" style="color: #dc2626;"></i> Download JD PDF
+        </a>
+        <a id="jdModalPortalBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn-jd-pill" style="display: none;">
+          <i class="ph-bold ph-arrow-square-out"></i> Company Portal
+        </a>
+      </div>
+      <div style="display: flex; align-items: center; gap: 0.6rem; margin-left: auto;">
+        <button type="button" onclick="closeJobDetailsModal()" style="padding: 0.55rem 1.05rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text-main); font-weight: 700; font-size: 0.84rem; cursor: pointer;">
+          Close
+        </button>
+        <div id="jdModalApplySlot"></div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════ -->
@@ -1174,18 +1185,99 @@ function filterFeed() {
   }
 }
 
-// ── 3. COLLAPSIBLE JD ACCORDION ─────────────────────────────────
-function toggleDetails(drawerKey, btnEl) {
-  const drawer = document.getElementById('drawer-' + drawerKey);
-  if (!drawer) return;
-  const isVisible = drawer.style.display === 'block';
-  drawer.style.display = isVisible ? 'none' : 'block';
-  if (btnEl) {
-    btnEl.classList.toggle('is-open', !isVisible);
-    const lbl = btnEl.querySelector('span');
-    if (lbl) lbl.textContent = isVisible ? 'Details' : 'Hide';
+// ── 3. JOB DETAILS POPUP MODAL ─────────────────────────────────
+function openJobDetailsModal(jobId) {
+  const card = document.getElementById('grid-drive-' + jobId);
+  if (!card || !card.dataset.detail) return;
+  let d;
+  try {
+    d = JSON.parse(card.dataset.detail);
+  } catch (err) {
+    return;
   }
+
+  document.getElementById('jdModalAvatar').textContent = (d.company || 'C').charAt(0).toUpperCase();
+  document.getElementById('jdModalCompany').textContent = d.company || '';
+  document.getElementById('jdModalRole').textContent = d.role || '';
+
+  const audEl = document.getElementById('jdModalAudience');
+  audEl.textContent = d.audience_label || 'MCA Only';
+  audEl.className = 'audience-badge-pill ' + (
+    (d.audience_label || '').includes('Both') ? 'is-both' : ((d.audience_label || '').includes('MBA') ? 'is-mba' : 'is-mca')
+  );
+
+  const dreamEl = document.getElementById('jdModalDream');
+  dreamEl.style.display = d.is_dream ? 'inline-flex' : 'none';
+
+  document.getElementById('jdModalPackage').textContent = d.package || 'Disclosed in Drive';
+  document.getElementById('jdModalLocation').textContent = d.location || 'Multiple Locations';
+  document.getElementById('jdModalDriveDate').textContent = d.drive_date || 'Scheduled';
+  document.getElementById('jdModalDeadline').textContent = d.deadline || 'Open until drive';
+  document.getElementById('jdModalEmpType').textContent = d.employment_type || 'Full-Time Campus';
+  document.getElementById('jdModalEligibility').textContent = `Min ${d.min_cgpa ?? 0} CGPA (${d.cgpa_policy_label || 'Strict Cutoff'})`;
+  document.getElementById('jdModalDescription').textContent = d.description || '';
+
+  const alertEl = document.getElementById('jdModalAlertBanner');
+  const alertTxt = document.getElementById('jdModalAlertText');
+  if (!d.is_eligible) {
+    alertEl.style.display = 'flex';
+    alertTxt.textContent = `Low CGPA Alert: Your CGPA (${d.stud_cgpa}) is below the ${d.min_cgpa} benchmark.`;
+  } else {
+    alertEl.style.display = 'none';
+  }
+
+  const pdfBtn = document.getElementById('jdModalPdfBtn');
+  if (d.attachment_url) {
+    pdfBtn.href = d.attachment_url;
+    pdfBtn.style.display = 'inline-flex';
+  } else {
+    pdfBtn.style.display = 'none';
+  }
+
+  const portalBtn = document.getElementById('jdModalPortalBtn');
+  if (d.external_url) {
+    portalBtn.href = d.external_url;
+    portalBtn.style.display = 'inline-flex';
+  } else {
+    portalBtn.style.display = 'none';
+  }
+
+  const applySlot = document.getElementById('jdModalApplySlot');
+  if (d.is_applied) {
+    applySlot.innerHTML = `<span class="status-chip-applied"><i class="ph-bold ph-check-circle"></i> Applied</span>`;
+  } else if (d.is_eligible || d.cgpa_policy === 'soft_alert_allow') {
+    const label = d.is_eligible ? 'Apply Now' : 'Apply (Low CGPA Note)';
+    applySlot.innerHTML = `<button type="button" class="btn-apply-corp" id="jdModalApplyBtn">${label} <i class="ph-bold ph-arrow-right"></i></button>`;
+    document.getElementById('jdModalApplyBtn').addEventListener('click', () => {
+      closeJobDetailsModal();
+      openApplyModal(d.id, d.company, d.role, d.reqs || {});
+    });
+  } else {
+    applySlot.innerHTML = `<span style="font-size: 0.8rem; color: #b91c1c; font-weight: 700; display: inline-flex; align-items: center; gap: 0.3rem;"><i class="ph-bold ph-lock"></i> Criteria Not Met</span>`;
+  }
+
+  const modal = document.getElementById('jobDetailsModal');
+  modal.style.display = 'flex';
+  document.body.style.overflow = 'hidden';
 }
+
+function closeJobDetailsModal() {
+  const modal = document.getElementById('jobDetailsModal');
+  if (modal) modal.style.display = 'none';
+  document.body.style.overflow = '';
+}
+
+function toggleDetails(drawerKey, btnEl) {
+  const cleanId = String(drawerKey || '').replace(/^(grid|list)-/, '');
+  if (cleanId) openJobDetailsModal(cleanId);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeJobDetailsModal();
+    closeApplyModal();
+  }
+});
 
 // ── 4. APPLICATION MODAL & FAST CLICK HANDLERS ──────────────────
 function openApplyModal(jobId, company, role, reqs) {
