@@ -1768,6 +1768,25 @@ class TestUserFixes(unittest.TestCase):
             self.assertNotIn(f'MCAForm_{suffix}'.encode(), list_res.data)
             block_fill = mba_stu_c.get(f"/student/forms/{mca_form['_id']}", follow_redirects=True)
             self.assertIn(b'available only to targeted department', block_fill.data.lower())
+
+            # MBA student blocked from applying directly to MCA-only drive
+            block_apply = mba_stu_c.post(f"/student/jobs/{mca_job_id}/apply", follow_redirects=True)
+            self.assertIn(b'different academic branch', block_apply.data.lower())
+            self.assertIsNone(app_mod.applications_collection.find_one({'student_id': st_mba_uid, 'job_id': mca_job_id}))
+
+            # Legacy tech drives infer cleanly as MCA Only, not Both
+            from utils.branch_helpers import infer_item_target_branches
+            self.assertEqual(infer_item_target_branches('AG IT Intern', 'ERP Finance Inventory Sales HR IT Team'), ['MCA'])
+            self.assertEqual(infer_item_target_branches('Deloitte Analyst - Technology Consulting', 'Cloud technology role'), ['MCA'])
+            self.assertEqual(infer_item_target_branches('HDFC Bank Management Trainee', 'Corporate Banking Finance'), ['MBA'])
+
+            # Student Jobs UI: non-black gradient avatars & inset JD drawer layout
+            with open('templates/student/jobs.html', 'r', encoding='utf-8') as jf:
+                jobs_html = jf.read()
+            self.assertIn('avatar-tone-0', jobs_html)
+            self.assertIn('drawer-jd-body', jobs_html)
+            self.assertIn('drawer-meta-grid', jobs_html)
+            self.assertNotIn('.company-avatar {\n    width: 46px;\n    height: 46px;\n    border-radius: 8px;\n    background: #0f172a;', jobs_html)
             print("[PASS] Dynamic forms branch isolation, faculty/admin route security, UI cleanup, and speed optimizations verified.")
         finally:
             if created_form_ids:

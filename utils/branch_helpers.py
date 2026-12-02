@@ -13,7 +13,7 @@ _MCA_PATTERN = re.compile(
 )
 
 
-def normalize_branch_code(raw_branch=None, pg_degree=None, pg_branch=None, is_guest=False):
+def normalize_branch_code(raw_branch=None, pg_degree=None, pg_branch=None, is_guest=False, student_id=None):
     """Map user/student program strings cleanly to 'MBA', 'MCA', 'ALL', or ''."""
     if is_guest:
         return "ALL"
@@ -32,7 +32,35 @@ def normalize_branch_code(raw_branch=None, pg_degree=None, pg_branch=None, is_gu
             return "MCA"
         if has_mba:
             return "MBA"
+    sid = str(student_id or "").strip().upper()
+    if sid:
+        if "DR25M" in sid or sid.startswith("MBA"):
+            return "MBA"
+        if "DR25S" in sid or sid.startswith("MCA"):
+            return "MCA"
     return ""
+
+
+def infer_item_target_branches(title="", body="", category=""):
+    """Classify un-tagged legacy items cleanly into ['MBA'], ['MCA'], or ['MBA', 'MCA']."""
+    title_low = str(title or "").lower()
+    body_low = str(body or "").lower()
+    blob = f"{title_low} {body_low} {str(category or '').lower()}"
+
+    explicit_mba = bool(re.search(r"\b(m\.?b\.?a|management\s+trainee|corporate\s+banking|deal\s+advisory|wealth|bfsi|fintech)\b", blob))
+    explicit_mca = bool(re.search(r"\b(m\.?c\.?a|it\s+intern|it\s+team|software|developer|engineer|sde|cloud|devops|database|network|cyber|python|java|coding|hackathon|github|power\s+programmer|digital\s+innovator|technology\s+consulting|erp)\b", blob))
+
+    if ("both" in title_low and ("mba" in blob or "mca" in blob)) or ("mba" in blob and "mca" in blob):
+        return ["MBA", "MCA"]
+    if any(k in blob for k in ("both (mba & mca)", "all students", "common campus placement", "placement policy & conduct", "annual placement consent")):
+        return ["MBA", "MCA"]
+    if explicit_mca and not ("mba" in title_low):
+        return ["MCA"]
+    if explicit_mba and not explicit_mca:
+        return ["MBA"]
+    if re.search(r"\b(marketing|brand\s+management|human\s*resources?|sales|finance)\b", title_low):
+        return ["MBA"]
+    return ["MCA"]
 
 
 def normalize_admin_assigned_branch(raw_branch):
@@ -65,7 +93,7 @@ def parse_target_branches(raw_values=None, fallback_branch="ALL"):
 
 
 def is_visible_to_branch(doc, viewer_branch):
-    """Check whether a Job or Notice Board item is visible to a student/viewer branch."""
+    """Check whether a Job, Notice Board, or Form item is visible to a student/viewer branch."""
     if not doc:
         return False
     norm_viewer = normalize_branch_code(viewer_branch) or str(viewer_branch or "").strip().upper()
@@ -74,10 +102,21 @@ def is_visible_to_branch(doc, viewer_branch):
 
     raw_targets = doc.get("target_branches")
     if not raw_targets:
-        return True
+        inferred = infer_item_target_branches(
+            f"{doc.get('company_name', '')} {doc.get('role', '')} {doc.get('title', '')}",
+            f"{doc.get('description', '')} {doc.get('content', '')}",
+            doc.get("category", ""),
+        )
+        return norm_viewer in inferred
 
     targets = {str(b or "").strip().upper() for b in raw_targets if str(b or "").strip()}
-    if not targets or "ALL" in targets:
+    if not targets:
+        return norm_viewer in infer_item_target_branches(
+            f"{doc.get('company_name', '')} {doc.get('role', '')} {doc.get('title', '')}",
+            f"{doc.get('description', '')} {doc.get('content', '')}",
+            doc.get("category", ""),
+        )
+    if "ALL" in targets:
         return True
     return norm_viewer in targets
 

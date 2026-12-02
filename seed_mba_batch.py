@@ -20,6 +20,7 @@ from utils.branch_helpers import (
     SUPPORTED_BRANCHES,
     normalize_branch_code,
     format_branch_audience_label,
+    infer_item_target_branches,
 )
 
 
@@ -73,25 +74,10 @@ def _generate_mba_resume_pdf(student_name: str, uucms_id: str, spec_title: str) 
 
 def _infer_target_branches_from_text(title: str, body: str = "") -> list[str]:
     """Classify un-tagged legacy items cleanly into ['MBA'], ['MCA'], or ['MBA', 'MCA']."""
-    blob = f"{title or ''} {body or ''}".lower()
-    has_mba = any(k in blob for k in (
-        "mba", "finance", "marketing", "hr ", "human resource", "banking",
-        "sales", "business analyst", "management trainee", "wealth", "audit",
-    ))
-    has_mca = any(k in blob for k in (
-        "mca", "software", "developer", "engineer", "devops", "cloud", "java",
-        "python", "full stack", "sde", "coding", "hackathon", "github", "cyber",
-    ))
-    if has_mba and not has_mca:
-        return ["MBA"]
-    if has_mca and not has_mba:
-        return ["MCA"]
-    if any(k in blob for k in ("all student", "both", "orientation", "townhall", "general", "placement policy", "common")):
-        return ["MBA", "MCA"]
-    return ["MCA"]
+    return infer_item_target_branches(title, body)
 
 
-def _classify_existing_records(db) -> dict:
+def classify_existing_records(db) -> dict:
     """Safely divide existing students, jobs, announcements, and forms without deleting data."""
     stats = {"students": 0, "jobs": 0, "announcements": 0, "forms": 0}
 
@@ -99,82 +85,92 @@ def _classify_existing_records(db) -> dict:
         if st.get("is_guest"):
             continue
         raw_branch = (st.get("branch") or "").strip().upper()
-        if raw_branch in SUPPORTED_BRANCHES:
-            if st.get("branch") != raw_branch:
-                db.students.update_one({"_id": st["_id"]}, {"$set": {"branch": raw_branch}})
+        norm_b = normalize_branch_code(raw_branch, student_id=st.get("student_id"))
+        if norm_b in SUPPORTED_BRANCHES:
+            if st.get("branch") != norm_b:
+                db.students.update_one({"_id": st["_id"]}, {"$set": {"branch": norm_b}})
                 stats["students"] += 1
             continue
         sid = (st.get("student_id") or "").upper()
         email = (st.get("email") or "").lower()
-        inferred = "MBA" if ("M1" in sid or ".mba" in email or "@cbsmba" in email) else "MCA"
+        inferred = "MBA" if ("DR25M" in sid or ".mba" in email or "@cbsmba" in email) else "MCA"
         db.students.update_one({"_id": st["_id"]}, {"$set": {"branch": inferred}})
         stats["students"] += 1
 
-    for job in db.jobs.find({}, {"_id": 1, "company_name": 1, "role": 1, "description": 1, "target_branches": 1, "audience_label": 1}):
+    for job in db.jobs.find({}, {"_id": 1, "company_name": 1, "role": 1, "description": 1, "target_branches": 1, "audience_label": 1, "branch_explicit": 1, "is_seed_dummy": 1}):
         tb = job.get("target_branches")
-        if not isinstance(tb, list) or not [b for b in tb if normalize_branch_code(b) in SUPPORTED_BRANCHES]:
-            tb_clean = _infer_target_branches_from_text(
+        norm_tb = [normalize_branch_code(b) for b in (tb or []) if normalize_branch_code(b) in SUPPORTED_BRANCHES]
+        if not norm_tb or (set(norm_tb) == {"MBA", "MCA"} and not job.get("branch_explicit") and not job.get("is_seed_dummy")):
+            inferred_tb = infer_item_target_branches(
                 f"{job.get('company_name', '')} {job.get('role', '')}",
                 job.get("description", ""),
             )
+            if not norm_tb or len(inferred_tb) == 1:
+                db.jobs.update_one(
+                    {"_id": job["_id"]},
+                    {"$set": {
+                        "target_branches": inferred_tb,
+                        "audience_label": format_branch_audience_label(inferred_tb),
+                    }},
+                )
+                stats["jobs"] += 1
+                continue
+        if not job.get("audience_label") or job.get("target_branches") != norm_tb:
             db.jobs.update_one(
                 {"_id": job["_id"]},
                 {"$set": {
-                    "target_branches": tb_clean,
-                    "audience_label": format_branch_audience_label(tb_clean),
-                }},
-            )
-            stats["jobs"] += 1
-        elif not job.get("audience_label"):
-            tb_clean = [normalize_branch_code(b) for b in tb if normalize_branch_code(b) in SUPPORTED_BRANCHES]
-            db.jobs.update_one(
-                {"_id": job["_id"]},
-                {"$set": {
-                    "target_branches": tb_clean,
-                    "audience_label": format_branch_audience_label(tb_clean),
+                    "target_branches": norm_tb,
+                    "audience_label": format_branch_audience_label(norm_tb),
                 }},
             )
 
-    for ann in db.announcements.find({}, {"_id": 1, "title": 1, "content": 1, "target_branches": 1, "audience_label": 1, "status": 1}):
+    for ann in db.announcements.find({}, {"_id": 1, "title": 1, "content": 1, "category": 1, "target_branches": 1, "audience_label": 1, "status": 1, "branch_explicit": 1, "is_seed_dummy": 1}):
         updates = {}
         tb = ann.get("target_branches")
-        if not isinstance(tb, list) or not [b for b in tb if normalize_branch_code(b) in SUPPORTED_BRANCHES]:
-            tb_clean = _infer_target_branches_from_text(ann.get("title", ""), ann.get("content", ""))
-            updates["target_branches"] = tb_clean
-            updates["audience_label"] = format_branch_audience_label(tb_clean)
+        norm_tb = [normalize_branch_code(b) for b in (tb or []) if normalize_branch_code(b) in SUPPORTED_BRANCHES]
+        if not norm_tb or (set(norm_tb) == {"MBA", "MCA"} and not ann.get("branch_explicit") and not ann.get("is_seed_dummy")):
+            inferred_tb = infer_item_target_branches(ann.get("title", ""), ann.get("content", ""), ann.get("category", ""))
+            if not norm_tb or len(inferred_tb) == 1:
+                updates["target_branches"] = inferred_tb
+                updates["audience_label"] = format_branch_audience_label(inferred_tb)
         elif not ann.get("audience_label"):
-            tb_clean = [normalize_branch_code(b) for b in tb if normalize_branch_code(b) in SUPPORTED_BRANCHES]
-            updates["target_branches"] = tb_clean
-            updates["audience_label"] = format_branch_audience_label(tb_clean)
+            updates["target_branches"] = norm_tb
+            updates["audience_label"] = format_branch_audience_label(norm_tb)
         if not ann.get("status"):
             updates["status"] = "published"
         if updates:
             db.announcements.update_one({"_id": ann["_id"]}, {"$set": updates})
             stats["announcements"] += 1
 
-    for frm in db.forms.find({}, {"_id": 1, "title": 1, "description": 1, "target_branches": 1, "audience_label": 1}):
+    for frm in db.forms.find({}, {"_id": 1, "title": 1, "description": 1, "target_branches": 1, "audience_label": 1, "branch_explicit": 1, "is_seed_dummy": 1}):
         tb = frm.get("target_branches")
-        if not isinstance(tb, list) or not [b for b in tb if normalize_branch_code(b) in SUPPORTED_BRANCHES]:
-            tb_clean = _infer_target_branches_from_text(frm.get("title", ""), frm.get("description", ""))
+        norm_tb = [normalize_branch_code(b) for b in (tb or []) if normalize_branch_code(b) in SUPPORTED_BRANCHES]
+        if not norm_tb or (set(norm_tb) == {"MBA", "MCA"} and not frm.get("branch_explicit") and not frm.get("is_seed_dummy")):
+            inferred_tb = infer_item_target_branches(frm.get("title", ""), frm.get("description", ""))
+            if not norm_tb or len(inferred_tb) == 1:
+                db.forms.update_one(
+                    {"_id": frm["_id"]},
+                    {"$set": {
+                        "target_branches": inferred_tb,
+                        "audience_label": format_branch_audience_label(inferred_tb),
+                    }},
+                )
+                stats["forms"] += 1
+                continue
+        if not frm.get("audience_label"):
             db.forms.update_one(
                 {"_id": frm["_id"]},
                 {"$set": {
-                    "target_branches": tb_clean,
-                    "audience_label": format_branch_audience_label(tb_clean),
-                }},
-            )
-            stats["forms"] += 1
-        elif not frm.get("audience_label"):
-            tb_clean = [normalize_branch_code(b) for b in tb if normalize_branch_code(b) in SUPPORTED_BRANCHES]
-            db.forms.update_one(
-                {"_id": frm["_id"]},
-                {"$set": {
-                    "target_branches": tb_clean,
-                    "audience_label": format_branch_audience_label(tb_clean),
+                    "target_branches": norm_tb,
+                    "audience_label": format_branch_audience_label(norm_tb),
                 }},
             )
 
     return stats
+
+
+def _classify_existing_records(db) -> dict:
+    return classify_existing_records(db)
 
 
 def _seed_40_mba_students(db, fs) -> list[dict]:

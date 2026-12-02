@@ -21,6 +21,7 @@ from utils.branch_helpers import (
     parse_target_branches,
     is_visible_to_branch,
     format_branch_audience_label,
+    infer_item_target_branches,
     student_branch_query,
     target_branch_item_query,
 )
@@ -422,8 +423,32 @@ def ensure_guest_demo_account():
         return None
 
 
+def ensure_branch_division_and_mba_seed_on_boot():
+    """Divide legacy untagged MBA/MCA data cleanly and ensure 40 MBA students exist once per DB."""
+    try:
+        if portal_meta_collection.find_one({'_id': 'branch_division_v3_ready'}):
+            return
+        from seed_mba_batch import (
+            classify_existing_records,
+            _seed_40_mba_students,
+            _seed_mba_and_shared_content,
+        )
+        classify_existing_records(db)
+        if students_collection.count_documents({'branch': 'MBA'}) < 40:
+            mba_students = _seed_40_mba_students(db, get_fs())
+            _seed_mba_and_shared_content(db, mba_students)
+        portal_meta_collection.update_one(
+            {'_id': 'branch_division_v3_ready'},
+            {'$set': {'updated_at': datetime.datetime.now()}},
+            upsert=True,
+        )
+    except Exception as bd_err:
+        app.logger.warning(f"Branch division boot check note: {bd_err}")
+
+
 sync_production_credentials_on_boot()
 ensure_guest_demo_account()
+ensure_branch_division_and_mba_seed_on_boot()
 
 # --- HELPER: SECURE RESUME VALIDATION & STORAGE ---
 MAX_RESUME_SIZE = 5 * 1024 * 1024 # 5 MB Strict Limit
@@ -2306,7 +2331,27 @@ def _get_student_branch(student, user=None):
         return ''
     acad = student.get('academic') if isinstance(student.get('academic'), dict) else {}
     pg = acad.get('pg') if isinstance(acad.get('pg'), dict) else {}
-    return normalize_branch_code(student.get('branch'), pg_degree=pg.get('degree'), pg_branch=pg.get('branch'))
+    return normalize_branch_code(
+        student.get('branch'),
+        pg_degree=pg.get('degree'),
+        pg_branch=pg.get('branch'),
+        student_id=student.get('student_id'),
+    )
+
+
+def _annotate_item_branch_meta(doc, is_job=True):
+    """Normalize target_branches and audience_label cleanly without defaulting untagged items to Both."""
+    raw = doc.get('target_branches')
+    valid = [normalize_branch_code(b) for b in (raw or []) if normalize_branch_code(b) in SUPPORTED_BRANCHES]
+    if valid:
+        tb = list(dict.fromkeys(valid))
+    else:
+        title = f"{doc.get('company_name', '')} {doc.get('role', '')}" if is_job else doc.get('title', '')
+        body = doc.get('description', '') if is_job else doc.get('content', '')
+        tb = infer_item_target_branches(title, body, '' if is_job else doc.get('category', ''))
+    doc['target_branches'] = tb
+    doc['audience_label'] = format_branch_audience_label(tb)
+    return doc
 
 
 def _can_admin_access_item(item_doc):
@@ -2380,8 +2425,7 @@ def _enrich_jobs_applicant_counts(jobs_list):
         j['mba_applicant_count'] = b.get('mba', 0)
         j['mca_applicant_count'] = b.get('mca', 0)
         j['shortlisted_count'] = b.get('shortlisted', 0)
-        j['target_branches'] = parse_target_branches(j.get('target_branches'))
-        j['audience_label'] = format_branch_audience_label(j['target_branches'])
+        _annotate_item_branch_meta(j, is_job=True)
         j['cgpa_policy'] = j.get('cgpa_policy') or 'block_with_alert'
     return jobs_list
 
@@ -2585,6 +2629,8 @@ def add_job():
             'min_cgpa': min_cgpa,
             'cgpa_policy': cgpa_policy,
             'target_branches': target_branches,
+            'audience_label': format_branch_audience_label(target_branches),
+            'branch_explicit': True,
             'drive_date': drive_date,
             'expires_at': expires_at,
             'attachment_id': attachment_id,
@@ -3653,6 +3699,8 @@ def add_announcement():
             'status': 'published' if action == 'publish' else 'draft',
             'target_all_students': (set(target_branches) == set(SUPPORTED_BRANCHES)),
             'target_branches': target_branches,
+            'audience_label': audience_text,
+            'branch_explicit': True,
             'notify_students': target_all_students or True,
             'attachment_id': attachment_id,
             'external_url': url,
@@ -3790,6 +3838,8 @@ def edit_job(job_id):
             'min_cgpa': min_cgpa,
             'cgpa_policy': cgpa_policy,
             'target_branches': target_branches,
+            'audience_label': format_branch_audience_label(target_branches),
+            'branch_explicit': True,
             'drive_date': drive_date,
             'expires_at': expires_at,
             'attachment_id': attachment_id,
@@ -4008,6 +4058,8 @@ def edit_announcement(ann_id):
             'priority': priority,
             'target_all_students': (set(target_branches) == set(SUPPORTED_BRANCHES)),
             'target_branches': target_branches,
+            'audience_label': audience_text,
+            'branch_explicit': True,
             'expires_at': expires_at,
             'attachment_id': attachment_id,
             'external_url': url,
@@ -4164,10 +4216,11 @@ def student_announcements():
     user = users_collection.find_one({'_id': ObjectId(session['user_id'])})
     student_branch = _get_student_branch(student, user)
     all_anns = list(announcements_collection.find({'status': 'published'}).sort('created_at', -1))
-    announcements = [a for a in all_anns if is_visible_to_branch(a, student_branch)]
-    for ann in announcements:
-        ann['target_branches'] = parse_target_branches(ann.get('target_branches'))
-        ann['audience_label'] = format_branch_audience_label(ann['target_branches'])
+    announcements = []
+    for ann in all_anns:
+        if is_visible_to_branch(ann, student_branch):
+            _annotate_item_branch_meta(ann, is_job=False)
+            announcements.append(ann)
     enrich_announcements_attachments(announcements)
     return render_template('student/announcements.html', announcements=announcements, student_branch=student_branch)
 
@@ -4183,13 +4236,20 @@ def apply_job(job_id):
             flash("Recruitment drive not found or has concluded.", "error")
             return redirect(url_for('student_jobs'))
 
+        # Strict Department Isolation Check on Student Apply
+        student_check = students_collection.find_one({'user_id': user_id})
+        user_check = users_collection.find_one({'_id': user_id})
+        student_branch = _get_student_branch(student_check, user_check)
+        if not is_visible_to_branch(job, student_branch):
+            flash("Access Restricted: This recruitment drive is targeted to a different academic branch.", "error")
+            return redirect(url_for('student_jobs'))
+
         # Check if already applied
         if applications_collection.find_one({'student_id': user_id, 'job_id': job_id_obj}):
             flash("You have already applied for this job.", "info")
             return redirect(url_for('student_jobs'))
 
         # University Placement Policy (Placed Corporate Exit Check)
-        student_check = students_collection.find_one({'user_id': user_id})
         if student_check and (student_check.get('placement_status') == 'Placed_Archived' or student_check.get('is_active_candidate') is False):
             flash("Campus Placement Policy: You have concluded campus placement drives and transitioned to Placed Corporate status.", "warning")
             return redirect(url_for('student_jobs'))
@@ -5466,29 +5526,37 @@ def student_dashboard():
     student_branch = _get_student_branch(student, user)
     student_cgpa = float(student.get('cgpa') or 0.0)
 
-    # Recent jobs (branch-filtered, show low-CGPA drives cleanly with alert tag)
-    branch_job_q = target_branch_item_query(student_branch) if student_branch in SUPPORTED_BRANCHES else {}
-    recent_q = {'status': 'published'}
-    if branch_job_q:
-        recent_q.update(branch_job_q)
-    recent_jobs = list(jobs_collection.find(recent_q).sort('published_at', -1).limit(6))
-    for rj in recent_jobs:
-        rj['target_branches'] = parse_target_branches(rj.get('target_branches'))
-        rj['audience_label'] = format_branch_audience_label(rj['target_branches'])
-        rj['low_cgpa_alert'] = bool(float(rj.get('min_cgpa') or 0) > 0 and student_cgpa < float(rj.get('min_cgpa') or 0))
+    # Recent jobs (strict branch-filtered, show low-CGPA drives cleanly with alert tag)
+    recent_raw = list(jobs_collection.find({'status': 'published'}).sort('published_at', -1).limit(30))
+    recent_jobs = []
+    for rj in recent_raw:
+        if is_visible_to_branch(rj, student_branch):
+            _annotate_item_branch_meta(rj, is_job=True)
+            rj['low_cgpa_alert'] = bool(float(rj.get('min_cgpa') or 0) > 0 and student_cgpa < float(rj.get('min_cgpa') or 0))
+            recent_jobs.append(rj)
+            if len(recent_jobs) >= 6:
+                break
 
-    # Upcoming drives (branch-filtered future drives)
+    # Upcoming drives (strict branch-filtered future drives)
     now = datetime.datetime.now()
-    up_q = {'status': 'published', 'drive_date': {'$gte': now}}
-    if branch_job_q:
-        up_q.update(branch_job_q)
-    upcoming_drives = list(jobs_collection.find(up_q).sort('drive_date', 1).limit(5))
+    up_raw = list(jobs_collection.find({'status': 'published', 'drive_date': {'$gte': now}}).sort('drive_date', 1).limit(20))
+    upcoming_drives = []
+    for uj in up_raw:
+        if is_visible_to_branch(uj, student_branch):
+            _annotate_item_branch_meta(uj, is_job=True)
+            upcoming_drives.append(uj)
+            if len(upcoming_drives) >= 5:
+                break
 
     # Branch-filtered Notices
-    ann_q = {'status': 'published'}
-    if branch_job_q:
-        ann_q.update(branch_job_q)
-    announcements = list(announcements_collection.find(ann_q).sort('created_at', -1).limit(5))
+    ann_raw = list(announcements_collection.find({'status': 'published'}).sort('created_at', -1).limit(25))
+    announcements = []
+    for ann in ann_raw:
+        if is_visible_to_branch(ann, student_branch):
+            _annotate_item_branch_meta(ann, is_job=False)
+            announcements.append(ann)
+            if len(announcements) >= 5:
+                break
     
     # My Applications with detailed info
     pipeline = [
@@ -5592,9 +5660,9 @@ def student_jobs():
 
     # Calculate predictive match scores and annotate branch/CGPA policy metadata
     for job in all_jobs:
-        job['target_branches'] = parse_target_branches(job.get('target_branches'))
-        job['audience_label'] = format_branch_audience_label(job['target_branches'])
+        _annotate_item_branch_meta(job, is_job=True)
         job['cgpa_policy'] = job.get('cgpa_policy') or 'block_with_alert'
+        job['cgpa_policy_label'] = 'Soft Alert Allowed' if job['cgpa_policy'] == 'soft_alert_allow' else 'Strict CGPA Cutoff'
         if student:
             cgpa_factor = (student.get('cgpa', 0) / 10.0) * 100 if student.get('cgpa') else 0
             branch = student.get('branch', '') or ''

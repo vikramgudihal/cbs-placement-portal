@@ -138,6 +138,7 @@ def create_form():
             'fields': fields,
             'target_branches': target_branches,
             'audience_label': audience_label,
+            'branch_explicit': True,
             'created_by': session.get('user_id'),
             'created_at': datetime.datetime.utcnow(),
             'is_active': is_active
@@ -413,6 +414,7 @@ def edit_form(form_id):
             'fields': fields,
             'target_branches': target_branches,
             'audience_label': format_branch_audience_label(target_branches),
+            'branch_explicit': True,
             'is_active': is_active,
             'updated_at': datetime.datetime.utcnow()
         }

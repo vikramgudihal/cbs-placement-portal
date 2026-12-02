@@ -188,10 +188,10 @@
   }
 
   .company-avatar {
-    width: 46px;
-    height: 46px;
-    border-radius: 8px;
-    background: #0f172a;
+    width: 48px;
+    height: 48px;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
     color: #ffffff;
     font-weight: 800;
     font-size: 1.2rem;
@@ -200,7 +200,31 @@
     justify-content: center;
     flex-shrink: 0;
     letter-spacing: -0.02em;
+    box-shadow: 0 6px 14px -4px rgba(37, 99, 235, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.18);
   }
+  .company-avatar.avatar-tone-0 { background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%); box-shadow: 0 6px 14px -4px rgba(37, 99, 235, 0.34); }
+  .company-avatar.avatar-tone-1 { background: linear-gradient(135deg, #0284c7 0%, #0d9488 100%); box-shadow: 0 6px 14px -4px rgba(2, 132, 199, 0.34); }
+  .company-avatar.avatar-tone-2 { background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%); box-shadow: 0 6px 14px -4px rgba(124, 58, 237, 0.34); }
+  .company-avatar.avatar-tone-3 { background: linear-gradient(135deg, #059669 0%, #0d9488 100%); box-shadow: 0 6px 14px -4px rgba(5, 150, 105, 0.34); }
+  .company-avatar.avatar-tone-4 { background: linear-gradient(135deg, #d97706 0%, #ea580c 100%); box-shadow: 0 6px 14px -4px rgba(217, 119, 6, 0.34); }
+  .company-avatar.avatar-tone-5 { background: linear-gradient(135deg, #db2777 0%, #9333ea 100%); box-shadow: 0 6px 14px -4px rgba(219, 39, 119, 0.34); }
+  .company-avatar.avatar-tone-6 { background: linear-gradient(135deg, #0f766e 0%, #0284c7 100%); box-shadow: 0 6px 14px -4px rgba(15, 118, 110, 0.34); }
+  .company-avatar.avatar-tone-7 { background: linear-gradient(135deg, #4338ca 0%, #2563eb 100%); box-shadow: 0 6px 14px -4px rgba(67, 56, 202, 0.34); }
+
+  .audience-badge-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    padding: 0.22rem 0.65rem;
+    border-radius: 9999px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+  }
+  .audience-badge-pill.is-mca { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+  .audience-badge-pill.is-mba { background: #ede9fe; color: #5b21b6; border: 1px solid #ddd6fe; }
+  .audience-badge-pill.is-both { background: #dcfce7; color: #047857; border: 1px solid #a7f3d0; }
 
   .company-name-row {
     display: flex;
@@ -356,44 +380,135 @@
   }
 
   .btn-details-toggle {
-    background: transparent;
+    background: #f8fafc;
     border: 1px solid var(--border);
-    color: var(--text-muted);
-    border-radius: 6px;
-    padding: 0.5rem 0.75rem;
+    color: var(--text-main);
+    border-radius: 8px;
+    padding: 0.5rem 0.85rem;
     font-size: 0.8rem;
-    font-weight: 600;
+    font-weight: 700;
     cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
     transition: all 0.15s ease;
     white-space: nowrap;
   }
 
-  .btn-details-toggle:hover {
-    background: var(--bg);
-    color: var(--text-main);
+  .btn-details-toggle:hover,
+  .btn-details-toggle.is-open {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1d4ed8;
+  }
+
+  .btn-details-toggle i {
+    transition: transform 0.2s ease;
+  }
+
+  .btn-details-toggle.is-open i {
+    transform: rotate(180deg);
   }
 
   /* Inline Collapsible JD Drawer */
   .drive-details-drawer {
     display: none;
-    border-top: 1px solid var(--border);
-    margin-top: 1rem;
-    padding-top: 1rem;
-    font-size: 0.85rem;
-    color: var(--text-muted);
+    margin-top: 0.9rem;
+    padding: 1rem 1.1rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 3.5px solid var(--primary);
+    border-radius: 12px;
+    font-size: 0.84rem;
+    color: #334155;
     line-height: 1.6;
     grid-column: 1 / -1;
     width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+
+  .drawer-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 0.55rem;
+  }
+
+  .drawer-section-header-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: #1e3a8a;
+  }
+
+  .drawer-jd-body {
+    margin: 0;
+    line-height: 1.65;
+    font-size: 0.83rem;
+    color: #334155;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    max-height: 220px;
+    overflow-y: auto;
+    padding-right: 0.3rem;
   }
 
   .drawer-meta-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 0.75rem;
-    margin-top: 0.75rem;
-    padding: 0.75rem;
-    background: var(--bg);
-    border-radius: 6px;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 0.65rem;
+    margin-top: 0.85rem;
+    padding-top: 0.8rem;
+    border-top: 1px dashed #cbd5e1;
+  }
+
+  .drawer-meta-cell {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 0.5rem 0.65rem;
+    font-size: 0.75rem;
+  }
+
+  .drawer-meta-cell strong {
+    display: block;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748b;
+    margin-bottom: 0.15rem;
+  }
+
+  .drawer-actions-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.85rem;
+  }
+
+  .btn-jd-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.78rem;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-decoration: none;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    transition: all 0.15s ease;
+  }
+
+  .btn-jd-pill:hover {
+    background: #dbeafe;
   }
 
   /* Responsive Rules */
@@ -477,7 +592,9 @@
         </div>
         <h1 class="portal-banner-title">Verified Placement Opportunities</h1>
         <p class="portal-banner-subtitle">
-          Official drives certified by Chetan Business School (CBS 3i-Cell). Your profile CGPA: <strong style="color: #93c5fd;">{{ student.cgpa or '0.0' }}</strong>.
+          Official drives certified by Chetan Business School (CBS 3i-Cell) ·
+          <strong style="color: #bfdbfe;">{{ 'MBA Department Only' if student_branch == 'MBA' else ('MCA Department Only' if student_branch == 'MCA' else 'Both MBA & MCA Demo Feed') }}</strong> ·
+          Your CGPA: <strong style="color: #93c5fd;">{{ student.cgpa or '0.0' }}</strong>.
         </p>
       </div>
       <div class="portal-banner-actions">
@@ -556,7 +673,7 @@
       <div>
         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.85rem;">
           <div style="display: flex; align-items: center; gap: 0.75rem;">
-            <div class="company-avatar">
+            <div class="company-avatar avatar-tone-{{ loop.index0 % 8 }}">
               {{ job.company_name[0].upper() }}
             </div>
             <div>
@@ -581,9 +698,11 @@
         </div>
 
         <h2 class="role-title" style="font-size: 1.15rem; margin-bottom: 0.45rem;">{{ job.role }}</h2>
+        {% set aud_lbl = job.audience_label or 'MCA Only' %}
+        {% set aud_cls = 'is-both' if 'Both' in aud_lbl else ('is-mba' if 'MBA' in aud_lbl else 'is-mca') %}
         <div style="margin-bottom: 0.65rem;">
-          <span style="display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem; border-radius: 9999px; font-size: 0.72rem; font-weight: 800; background: #ede9fe; color: #5b21b6;">
-            <i class="ph-bold ph-git-branch"></i> {{ job.audience_label or 'Both (MBA & MCA)' }}
+          <span class="audience-badge-pill {{ aud_cls }}">
+            <i class="ph-bold ph-git-branch"></i> {{ aud_lbl }}
           </span>
         </div>
 
@@ -640,22 +759,45 @@
           </span>
           {% endif %}
 
-          <button type="button" class="btn-details-toggle" onclick="toggleDetails('grid-{{ job._id }}')" title="View Job Description">
-            Details <i class="ph-bold ph-caret-down"></i>
+          <button type="button" class="btn-details-toggle" id="btn-details-grid-{{ job._id }}" onclick="toggleDetails('grid-{{ job._id }}', this)" title="View Job Description">
+            <span>Details</span> <i class="ph-bold ph-caret-down"></i>
           </button>
         </div>
 
         <!-- Collapsible JD Drawer for Grid Card -->
         <div class="drive-details-drawer" id="drawer-grid-{{ job._id }}">
-          <div style="font-weight: 700; color: var(--text-main); margin-bottom: 0.35rem;">Job Description:</div>
-          <p style="margin: 0; line-height: 1.5; font-size: 0.8rem;">
-            {{ job.description or 'Official job brochure issued by recruiter. Contact placement coordinator for details.' }}
-          </p>
-          {% if job.attachment_id %}
-          <div style="margin-top: 0.5rem;">
-            <a href="{{ url_for('file_serving.serve_file', file_id=job.attachment_id) }}" target="_blank" style="color: var(--primary); font-weight: 600; text-decoration: none; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 0.3rem;">
-              <i class="ph-bold ph-file-pdf" style="color: var(--danger);"></i> Download JD PDF
+          <div class="drawer-section-header">
+            <span class="drawer-section-header-left">
+              <i class="ph-bold ph-file-text"></i> Role Overview &amp; Job Description
+            </span>
+          </div>
+          <p class="drawer-jd-body">{{ (job.description or 'Official job brochure issued by recruiter. Contact placement coordinator for details.') | trim }}</p>
+          <div class="drawer-meta-grid">
+            <div class="drawer-meta-cell">
+              <strong>Target Cohort</strong>
+              <span>{{ job.audience_label or 'MCA Only' }}</span>
+            </div>
+            <div class="drawer-meta-cell">
+              <strong>Apply Deadline</strong>
+              <span>{{ job.expires_at.strftime('%d %b %Y') if job.expires_at and job.expires_at is not string and job.expires_at.strftime is defined else ((job.deadline|string)[:10] if job.deadline else 'Open until drive') }}</span>
+            </div>
+            <div class="drawer-meta-cell">
+              <strong>Eligibility</strong>
+              <span>Min {{ job.min_cgpa or '0.0' }} CGPA · {{ job.cgpa_policy_label or 'Strict Cutoff' }}</span>
+            </div>
+          </div>
+          {% if job.attachment_id or job.external_url %}
+          <div class="drawer-actions-bar">
+            {% if job.attachment_id %}
+            <a href="{{ url_for('file_serving.serve_file', file_id=job.attachment_id) }}" target="_blank" class="btn-jd-pill">
+              <i class="ph-bold ph-file-pdf" style="color: #dc2626;"></i> Download JD PDF
             </a>
+            {% endif %}
+            {% if job.external_url %}
+            <a href="{{ job.external_url }}" target="_blank" class="btn-jd-pill">
+              <i class="ph-bold ph-arrow-square-out"></i> Company Portal
+            </a>
+            {% endif %}
           </div>
           {% endif %}
         </div>
@@ -687,7 +829,7 @@
       
       <!-- Left: Monogram & Job Identity -->
       <div class="drive-identity">
-        <div class="company-avatar">
+        <div class="company-avatar avatar-tone-{{ loop.index0 % 8 }}">
           {{ job.company_name[0].upper() }}
         </div>
         <div>
@@ -703,8 +845,10 @@
             {% endif %}
           </div>
           <h2 class="role-title">{{ job.role }}</h2>
+          {% set aud_lbl = job.audience_label or 'MCA Only' %}
+          {% set aud_cls = 'is-both' if 'Both' in aud_lbl else ('is-mba' if 'MBA' in aud_lbl else 'is-mca') %}
           <div style="display: flex; gap: 0.5rem; align-items: center; font-size: 0.775rem; color: var(--text-subtle); flex-wrap: wrap;">
-            <span style="padding: 0.12rem 0.5rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 800; background: #ede9fe; color: #5b21b6;">{{ job.audience_label or 'Both (MBA & MCA)' }}</span>
+            <span class="audience-badge-pill {{ aud_cls }}">{{ aud_lbl }}</span>
             <span><i class="ph-bold ph-briefcase"></i> {{ job.employment_type or 'Full-Time Campus' }}</span>
             <span>•</span>
             <span><i class="ph-bold ph-map-pin"></i> {{ job.location or 'Multiple Locations' }}</span>
@@ -761,42 +905,48 @@
         </span>
         {% endif %}
 
-        <button type="button" class="btn-details-toggle" onclick="toggleDetails('list-{{ job._id }}')" title="View Job Description & Brochure">
-          Details <i class="ph-bold ph-caret-down"></i>
+        <button type="button" class="btn-details-toggle" id="btn-details-list-{{ job._id }}" onclick="toggleDetails('list-{{ job._id }}', this)" title="View Job Description & Brochure">
+          <span>Details</span> <i class="ph-bold ph-caret-down"></i>
         </button>
       </div>
 
       <!-- Collapsible JD Drawer for List View -->
       <div class="drive-details-drawer" id="drawer-list-{{ job._id }}">
-        <div style="font-weight: 700; color: var(--text-main); margin-bottom: 0.35rem;">Job Description & Eligibility Guidelines</div>
-        <p style="margin: 0; line-height: 1.6;">
-          {{ job.description or 'Official job brochure issued by recruiter. Contact placement coordinator for detailed round schedules and syllabus.' }}
-        </p>
+        <div class="drawer-section-header">
+          <span class="drawer-section-header-left">
+            <i class="ph-bold ph-file-text"></i> Job Description &amp; Eligibility Guidelines
+          </span>
+        </div>
+        <p class="drawer-jd-body">{{ (job.description or 'Official job brochure issued by recruiter. Contact placement coordinator for detailed round schedules and syllabus.') | trim }}</p>
 
         <div class="drawer-meta-grid">
-          <div>
-            <strong style="color: var(--text-main); display: block; margin-bottom: 0.2rem;">Application Deadline:</strong>
-            <span>{{ job.expires_at.strftime('%d %b %Y') if job.expires_at and job.expires_at is not string and job.expires_at.strftime is defined else 'Open until drive commencement' }}</span>
+          <div class="drawer-meta-cell">
+            <strong>Target Cohort</strong>
+            <span>{{ job.audience_label or 'MCA Only' }}</span>
           </div>
-          <div>
-            <strong style="color: var(--text-main); display: block; margin-bottom: 0.2rem;">Official Attachment:</strong>
-            {% if job.attachment_id %}
-            <a href="{{ url_for('file_serving.serve_file', file_id=job.attachment_id) }}" target="_blank" style="color: var(--primary); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 0.3rem;">
-              <i class="ph-bold ph-file-pdf" style="color: var(--danger);"></i> Download JD PDF
-            </a>
-            {% else %}
-            <span>No external PDF attached</span>
-            {% endif %}
+          <div class="drawer-meta-cell">
+            <strong>Application Deadline</strong>
+            <span>{{ job.expires_at.strftime('%d %b %Y') if job.expires_at and job.expires_at is not string and job.expires_at.strftime is defined else ((job.deadline|string)[:10] if job.deadline else 'Open until drive commencement') }}</span>
           </div>
+          <div class="drawer-meta-cell">
+            <strong>Eligibility Rule</strong>
+            <span>Min {{ job.min_cgpa or '0.0' }} CGPA · {{ job.cgpa_policy_label or 'Strict Cutoff' }}</span>
+          </div>
+        </div>
+        {% if job.attachment_id or job.external_url %}
+        <div class="drawer-actions-bar">
+          {% if job.attachment_id %}
+          <a href="{{ url_for('file_serving.serve_file', file_id=job.attachment_id) }}" target="_blank" class="btn-jd-pill">
+            <i class="ph-bold ph-file-pdf" style="color: #dc2626;"></i> Download JD PDF
+          </a>
+          {% endif %}
           {% if job.external_url %}
-          <div>
-            <strong style="color: var(--text-main); display: block; margin-bottom: 0.2rem;">External Portal:</strong>
-            <a href="{{ job.external_url }}" target="_blank" style="color: var(--primary); font-weight: 600; text-decoration: none;">
-              Open Company Portal ↗
-            </a>
-          </div>
+          <a href="{{ job.external_url }}" target="_blank" class="btn-jd-pill">
+            <i class="ph-bold ph-arrow-square-out"></i> Open Company Portal ↗
+          </a>
           {% endif %}
         </div>
+        {% endif %}
       </div>
     </div>
     {% endfor %}
@@ -1025,11 +1175,15 @@ function filterFeed() {
 }
 
 // ── 3. COLLAPSIBLE JD ACCORDION ─────────────────────────────────
-function toggleDetails(drawerKey) {
+function toggleDetails(drawerKey, btnEl) {
   const drawer = document.getElementById('drawer-' + drawerKey);
-  if (drawer) {
-    const isVisible = drawer.style.display === 'block';
-    drawer.style.display = isVisible ? 'none' : 'block';
+  if (!drawer) return;
+  const isVisible = drawer.style.display === 'block';
+  drawer.style.display = isVisible ? 'none' : 'block';
+  if (btnEl) {
+    btnEl.classList.toggle('is-open', !isVisible);
+    const lbl = btnEl.querySelector('span');
+    if (lbl) lbl.textContent = isVisible ? 'Details' : 'Hide';
   }
 }
 
