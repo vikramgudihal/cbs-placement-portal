@@ -834,6 +834,8 @@
     </div>
   </section>
 
+  {% include '_branch_switcher.html' %}
+
   <!-- ============================================================
      2. CONNECTED OPERATIONAL METRICS RIBBON (No isolated boxes)
      ============================================================ -->
@@ -1065,6 +1067,9 @@
                     <span class="package-pill-tag" style="font-size: 0.7rem; padding: 0.1rem 0.45rem;">
                       {{ j.package or 'Disclosed' }}
                     </span>
+                    <span style="font-size: 0.68rem; font-weight: 800; padding: 0.12rem 0.45rem; border-radius: 9999px; background: #ede9fe; color: #5b21b6;">
+                      {{ j.audience_label or 'Both (MBA & MCA)' }}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1081,26 +1086,26 @@
             </td>
 
             <td style="text-align: center;">
-              <div style="display: inline-flex; align-items: center; gap: 0.4rem; background: var(--bg); padding: 0.25rem 0.65rem; border-radius: 9999px; border: 1px solid var(--border);">
-                <span class="stat-bubble" style="color: var(--tpo-indigo); font-size: 0.88rem;" title="Total Applicants">{{ j.applicant_count }}</span>
-                <span style="font-size: 0.72rem; color: var(--text-subtle);">/</span>
-                <span class="stat-bubble" style="color: var(--tpo-emerald); font-size: 0.88rem;" title="Shortlisted Candidates">{{ j.shortlisted_count }}</span>
-              </div>
-              <div style="font-size: 0.68rem; color: var(--text-subtle); margin-top: 0.15rem; text-transform: uppercase; letter-spacing: 0.03em;">
-                applied &middot; shortlisted
-              </div>
+              <button type="button" onclick="openLiveApplicantsModal('{{ j._id }}')" style="display: inline-flex; flex-direction: column; align-items: center; gap: 0.15rem; background: #eff6ff; padding: 0.35rem 0.75rem; border-radius: 12px; border: 1px solid #bfdbfe; cursor: pointer;" title="Click to view applied candidates without downloading Excel">
+                <span style="font-weight: 800; color: #1d4ed8; font-size: 0.84rem;">
+                  <i class="ph-bold ph-users"></i> {{ j.applicant_count }} Applied
+                </span>
+                <span style="font-size: 0.68rem; color: #475569; font-weight: 700;">
+                  MBA {{ j.mba_applicant_count or 0 }} &bull; MCA {{ j.mca_applicant_count or 0 }} &bull; {{ j.shortlisted_count }} Short.
+                </span>
+              </button>
             </td>
 
             <td style="text-align: right;">
               <div style="display: inline-flex; gap: 0.35rem; justify-content: flex-end; align-items: center; flex-wrap: nowrap;">
+                <button type="button" onclick="openLiveApplicantsModal('{{ j._id }}')" class="btn-tpo-action" style="color: #1d4ed8; background: #eff6ff; border-color: #bfdbfe; padding: 0.35rem 0.7rem; font-size: 0.76rem; cursor: pointer;" title="Inspect Live Candidate List">
+                  <i class="ph-bold ph-eye"></i> View Applied
+                </button>
                 <a href="{{ url_for('view_job_applications', job_id=j._id) }}" class="btn-tpo-action" title="View Candidate Pipeline" style="padding: 0.35rem 0.7rem; font-size: 0.76rem;">
                   <i class="ph-bold ph-users-three"></i> Pipeline
                 </a>
                 <a href="{{ url_for('export_job_stages_excel', job_id=j._id) }}" class="btn-tpo-action" style="color: #047857; background: #ecfdf5; border-color: #a7f3d0; padding: 0.35rem 0.7rem; font-size: 0.76rem;" title="Download Stage Progression Excel (.xlsx)">
-                  <i class="ph-bold ph-file-xls"></i> Stage Excel
-                </a>
-                <a href="{{ url_for('export_job_applications', job_id=j._id) }}" class="btn-tpo-action" title="Download HR Recruiter Master Sheet" style="padding: 0.35rem 0.7rem; font-size: 0.76rem;">
-                  <i class="ph-bold ph-download-simple"></i> HR Sheet
+                  <i class="ph-bold ph-file-xls"></i> Excel
                 </a>
               </div>
             </td>
@@ -1228,4 +1233,5 @@
     });
   });
 </script>
+{% include 'admin/_applicants_modal.html' %}
 {% endblock %}

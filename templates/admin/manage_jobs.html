@@ -518,6 +518,10 @@
     .modern-drives-grid {
       grid-template-columns: 1fr;
     }
+    .job-modal-form-grid {
+      grid-template-columns: 1fr !important;
+      gap: 1rem !important;
+    }
     .drives-mgmt-banner {
       padding: 1.35rem 1rem;
       border-radius: 18px;
@@ -580,6 +584,8 @@
       </div>
     </div>
   </section>
+
+  {% include '_branch_switcher.html' %}
 
   <!-- ============================================================
        2. FILTER TABS (Segmented Control with Live Counts)
@@ -687,6 +693,9 @@
 
         <!-- Specs Chips -->
         <div class="drive-specs-chips">
+          <span class="drive-spec-pill" style="background: #ede9fe; color: #5b21b6; border-color: #ddd6fe; font-weight: 800;">
+            <i class="ph-bold ph-git-branch"></i> {{ job.audience_label or 'Both (MBA & MCA)' }}
+          </span>
           <span class="drive-spec-pill highlight">
             <i class="ph-bold ph-currency-dollar"></i> {{ job.package or 'Disclosed in Drive' }}
           </span>
@@ -696,6 +705,9 @@
           <span class="drive-spec-pill">
             <i class="ph-bold ph-map-pin"></i> {{ job.location or 'Campus Drive' }}
           </span>
+          <button type="button" onclick="openLiveApplicantsModal('{{ job._id }}')" class="drive-spec-pill" style="background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; font-weight: 800; cursor: pointer;" title="View applied candidates directly without Excel download">
+            <i class="ph-bold ph-users"></i> {{ job.applicant_count or 0 }} Applied (MBA {{ job.mba_applicant_count or 0 }} | MCA {{ job.mca_applicant_count or 0 }})
+          </button>
           {% if job.attachment_id %}
           <a href="/files/{{ job.attachment_id }}" target="_blank" class="drive-spec-pill" title="View Brochure" style="text-decoration: none;">
             <i class="ph-bold ph-paperclip"></i> Brochure
@@ -721,6 +733,9 @@
       <div class="drive-actions-wrapper">
         <!-- Top Tier: Drive Administration -->
         <div class="drive-actions-row top-tier">
+          <button type="button" class="btn-drive-action" onclick="openLiveApplicantsModal('{{ job._id }}')" style="background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe;" title="See who applied on-screen without downloading Excel">
+            <i class="ph-bold ph-eye"></i> View Applicants ({{ job.applicant_count or 0 }})
+          </button>
           <button class="btn-drive-action edit" onclick="openJobModal({{ loop.index0 }})" title="Edit Recruitment Drive Details">
             <i class="ph-bold ph-pencil-simple"></i> Edit Drive
           </button>
@@ -781,9 +796,59 @@
       <input type="hidden" name="job_id" id="job_id" />
       <input type="hidden" name="action" id="action" value="draft" />
 
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
+      <!-- Smart JD Auto-Fill Uploader (.docx / .pdf) -->
+      <div style="background: linear-gradient(135deg, rgba(79, 70, 229, 0.08), rgba(37, 99, 235, 0.06)); border: 1.5px dashed rgba(79, 70, 229, 0.38); border-radius: 14px; padding: 0.9rem 1.1rem; margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;">
+        <div style="flex: 1 1 240px; min-width: 0;">
+          <div style="font-size: 0.85rem; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 0.4rem;">
+            <i class="ph-bold ph-sparkle" style="color: var(--job-indigo);"></i>
+            <span>Auto-Fill Job Form from Company JD (.docx or .pdf)</span>
+          </div>
+          <div id="jdParseStatus" style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;">
+            Upload recruiter's Word or PDF JD to auto-populate Company, Role, CTC, Location, CGPA &amp; Eligible Branch.
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+          <input type="file" id="jdParserInput" accept=".docx,.pdf" style="max-width: 220px; font-size: 0.76rem; color: var(--text-main);" />
+          <button type="button" id="btnExtractJd" onclick="extractCompanyJd()" class="btn btn-primary btn-sm" style="white-space: nowrap; font-weight: 700;">
+            <i class="ph-bold ph-magic-wand"></i> Extract JD
+          </button>
+        </div>
+      </div>
+
+      <div class="job-modal-form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
         <!-- Left Column -->
         <div>
+          <!-- Branch & Visibility Control -->
+          <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 0.85rem 1rem; margin-bottom: 1rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.55rem;">
+              <label style="font-size: 0.82rem; font-weight: 800; color: var(--text-main); margin: 0;">
+                <i class="ph-bold ph-git-branch" style="color: var(--job-indigo);"></i> Eligible Department(s) *
+              </label>
+              {% if not (branch_ctx is defined and branch_ctx.locked_branch) %}
+              <div style="display: flex; gap: 0.3rem;">
+                <button type="button" onclick="setJobBranches(['MBA','MCA'])" style="padding:0.18rem 0.5rem;font-size:0.7rem;font-weight:700;border-radius:9999px;border:1px solid var(--border);background:var(--surface);cursor:pointer;">Both</button>
+                <button type="button" onclick="setJobBranches(['MBA'])" style="padding:0.18rem 0.5rem;font-size:0.7rem;font-weight:700;border-radius:9999px;border:1px solid var(--border);background:var(--surface);cursor:pointer;">MBA</button>
+                <button type="button" onclick="setJobBranches(['MCA'])" style="padding:0.18rem 0.5rem;font-size:0.7rem;font-weight:700;border-radius:9999px;border:1px solid var(--border);background:var(--surface);cursor:pointer;">MCA</button>
+              </div>
+              {% endif %}
+            </div>
+            <div style="display: flex; gap: 1.15rem; flex-wrap: wrap;">
+              {% if branch_ctx is defined and branch_ctx.locked_branch %}
+                <input type="hidden" name="target_branches" value="{{ active_branch }}" />
+                <span style="padding:0.28rem 0.75rem;border-radius:9999px;background:#e0e7ff;color:#3730a3;font-size:0.78rem;font-weight:700;">{{ active_branch }} Coordinator Scope</span>
+              {% else %}
+                <label style="display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; font-size: 0.85rem; font-weight: 700; color: var(--text-main);">
+                  <input type="checkbox" name="target_branches" id="job_branch_mba" value="MBA" checked style="width: 17px; height: 17px; accent-color: var(--job-indigo);" />
+                  <span>MBA Students</span>
+                </label>
+                <label style="display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; font-size: 0.85rem; font-weight: 700; color: var(--text-main);">
+                  <input type="checkbox" name="target_branches" id="job_branch_mca" value="MCA" checked style="width: 17px; height: 17px; accent-color: var(--job-indigo);" />
+                  <span>MCA Students</span>
+                </label>
+              {% endif %}
+            </div>
+          </div>
+
           <div style="margin-bottom: 1rem;">
             <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.35rem;">Company Name *</label>
             <input type="text" name="company" id="company" required placeholder="e.g. Amazon" class="form-control" style="width: 100%; padding: 0.75rem 1rem; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text-main);" />
@@ -809,7 +874,7 @@
             </div>
           </div>
 
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1rem;">
             <div>
               <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.35rem;">Package</label>
               <input type="text" name="package" id="package" placeholder="e.g. 12 LPA" class="form-control" style="width: 100%; padding: 0.75rem 1rem; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text-main);" />
@@ -818,6 +883,14 @@
               <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.35rem;">Min CGPA</label>
               <input type="number" step="0.1" name="min_cgpa" id="min_cgpa" placeholder="0.0" class="form-control" style="width: 100%; padding: 0.75rem 1rem; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text-main);" />
             </div>
+          </div>
+
+          <div>
+            <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.35rem;">CGPA Cutoff Alert Control</label>
+            <select name="cgpa_policy" id="cgpa_policy" class="form-control" style="width: 100%; padding: 0.65rem 0.9rem; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text-main); font-size: 0.84rem;">
+              <option value="block_with_alert">Show to low-CGPA with Alert (Lock Apply)</option>
+              <option value="soft_alert_allow">Show with Soft CGPA Alert (Allow Apply)</option>
+            </select>
           </div>
         </div>
 
@@ -908,6 +981,54 @@
     {% endfor %}
   ];
 
+  function setJobBranches(arr) {
+    const mba = document.getElementById('job_branch_mba');
+    const mca = document.getElementById('job_branch_mca');
+    if (mba) mba.checked = arr.includes('MBA');
+    if (mca) mca.checked = arr.includes('MCA');
+  }
+
+  async function extractCompanyJd() {
+    const fileInput = document.getElementById('jdParserInput');
+    const statusEl = document.getElementById('jdParseStatus');
+    const btn = document.getElementById('btnExtractJd');
+    if (!fileInput || !fileInput.files || !fileInput.files.length) {
+      statusEl.innerHTML = '<span style="color:#dc2626;font-weight:700;">Select a .docx or .pdf JD file first.</span>';
+      return;
+    }
+    const fd = new FormData();
+    fd.append('csrf_token', "{{ csrf_token() }}");
+    fd.append('jd_file', fileInput.files[0]);
+    if (btn) btn.disabled = true;
+    statusEl.innerHTML = '<span style="color:#2563eb;font-weight:700;">Extracting company details from JD...</span>';
+    try {
+      const resp = await fetch('/api/admin/parse-jd', { method: 'POST', body: fd });
+      const res = await resp.json();
+      if (!res.success) {
+        statusEl.innerHTML = `<span style="color:#dc2626;font-weight:700;">${res.error || 'Could not parse JD file.'}</span>`;
+        return;
+      }
+      const d = res.data || {};
+      if (d.company) document.getElementById('company').value = d.company;
+      if (d.role) document.getElementById('role').value = d.role;
+      if (d.package) document.getElementById('package').value = d.package;
+      if (d.location) document.getElementById('location').value = d.location;
+      if (d.employment_type) document.getElementById('employment_type').value = d.employment_type;
+      if (d.min_cgpa) document.getElementById('min_cgpa').value = d.min_cgpa;
+      if (d.drive_date) document.getElementById('drive_date').value = d.drive_date;
+      if (d.expires_at) document.getElementById('expires_at').value = d.expires_at;
+      if (d.description) document.getElementById('description').value = d.description;
+      if (Array.isArray(d.target_branches) && d.target_branches.length) {
+        setJobBranches(d.target_branches);
+      }
+      statusEl.innerHTML = '<span style="color:#059669;font-weight:700;">✓ JD extracted! Review fields below and click Publish Drive.</span>';
+    } catch (e) {
+      statusEl.innerHTML = '<span style="color:#dc2626;font-weight:700;">Network error parsing JD file.</span>';
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   function setAction(status) {
     document.getElementById('action').value = status;
   }
@@ -929,8 +1050,10 @@
       document.getElementById('employment_type').value = job.employment_type || 'Full-time';
       document.getElementById('package').value = job.package || '';
       document.getElementById('min_cgpa').value = job.min_cgpa || '';
+      document.getElementById('cgpa_policy').value = job.cgpa_policy || 'block_with_alert';
       document.getElementById('description').value = job.description;
       document.getElementById('url').value = job.external_url || job.url || '';
+      setJobBranches(job.target_branches || ['MBA', 'MCA']);
 
       document.getElementById('drive_date').value = job.drive_date ? job.drive_date.split('T')[0] : '';
       document.getElementById('expires_at').value = job.expires_at ? job.expires_at.split('T')[0] : '';
@@ -955,6 +1078,8 @@
       form.reset();
       document.getElementById('job_id').value = '';
       document.getElementById('url').value = '';
+      document.getElementById('cgpa_policy').value = 'block_with_alert';
+      setJobBranches(['MBA', 'MCA']);
       document.getElementById('require_github').checked = false;
       document.getElementById('require_linkedin').checked = false;
       document.getElementById('require_relocate').checked = false;
@@ -1030,4 +1155,5 @@
     if (e.target === e.currentTarget) closeJobModal();
   });
 </script>
+{% include 'admin/_applicants_modal.html' %}
 {% endblock %}

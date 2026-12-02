@@ -1424,5 +1424,209 @@ class TestUserFixes(unittest.TestCase):
             app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
             app_mod.limiter.enabled = prev_limiter
 
+    def test_branch_scoping_live_applicants_and_docx_jd_parser(self):
+        """Verify MBA/MCA branch isolation, Super Admin faculty assignment, live applicants JSON API, CGPA alerts, and DOCX JD parser."""
+        import io
+        import zipfile
+        from bson.objectid import ObjectId
+        import app as app_mod
+
+        prev_testing = app_mod.app.config.get('TESTING')
+        prev_csrf = app_mod.app.config.get('WTF_CSRF_ENABLED')
+        prev_limiter = app_mod.limiter.enabled
+        app_mod.app.config['TESTING'] = True
+        app_mod.app.config['WTF_CSRF_ENABLED'] = False
+        app_mod.limiter.enabled = False
+
+        suffix = str(ObjectId())[-6:]
+        fac_email = f'faculty.scope.{suffix}@cbs.edu'
+        mca_email = f'mca.branch.{suffix}@cbs.edu'
+        mba_email = f'mba.branch.{suffix}@cbs.edu'
+        created_job_ids = []
+        created_ann_ids = []
+        created_user_ids = []
+        try:
+            # Build minimal real .docx file in memory with Word Table + paragraphs
+            docx_buf = io.BytesIO()
+            doc_xml = (
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                '<w:body>'
+                '<w:p><w:r><w:t>Campus Recruitment Job Description</w:t></w:r></w:p>'
+                '<w:tbl>'
+                '<w:tr><w:tc><w:p><w:r><w:t>Company Name</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Infosys Limited</w:t></w:r></w:p></w:tc></w:tr>'
+                '<w:tr><w:tc><w:p><w:r><w:t>Job Title</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Systems Engineer</w:t></w:r></w:p></w:tc></w:tr>'
+                '<w:tr><w:tc><w:p><w:r><w:t>CTC</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>7.5 LPA</w:t></w:r></w:p></w:tc></w:tr>'
+                '<w:tr><w:tc><w:p><w:r><w:t>Work Location</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Bengaluru</w:t></w:r></w:p></w:tc></w:tr>'
+                '<w:tr><w:tc><w:p><w:r><w:t>Min CGPA</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>7.5</w:t></w:r></w:p></w:tc></w:tr>'
+                '<w:tr><w:tc><w:p><w:r><w:t>Eligible Branches</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>MCA</w:t></w:r></w:p></w:tc></w:tr>'
+                '</w:tbl>'
+                '<w:p><w:r><w:t>Strong Python, SQL, and problem-solving skills required for cloud delivery team.</w:t></w:r></w:p>'
+                '</w:body></w:document>'
+            )
+            with zipfile.ZipFile(docx_buf, 'w') as zf:
+                zf.writestr('word/document.xml', doc_xml.encode('utf-8'))
+            docx_buf.seek(0)
+
+            sa_client = app_mod.app.test_client()
+            with sa_client.session_transaction() as sess:
+                sess['user_id'] = str(ObjectId())
+                sess['role'] = 'admin'
+                sess['admin_level'] = 'super_admin'
+                sess['email'] = 'arunkumarrajput@gmail.com'
+
+            # 1. Test .docx Company JD Extraction Endpoint
+            jd_resp = sa_client.post('/api/admin/parse-jd', data={
+                'jd_file': (docx_buf, 'Infosys_JD.docx')
+            }, content_type='multipart/form-data')
+            self.assertEqual(jd_resp.status_code, 200)
+            jd_json = jd_resp.get_json()
+            self.assertTrue(jd_json['success'])
+            self.assertEqual(jd_json['data']['company'], 'Infosys Limited')
+            self.assertEqual(jd_json['data']['role'], 'Systems Engineer')
+            self.assertEqual(jd_json['data']['package'], '7.5 LPA')
+            self.assertEqual(jd_json['data']['min_cgpa'], '7.5')
+            self.assertEqual(jd_json['data']['target_branches'], ['MCA'])
+
+            # 2. Test Super Admin assigning Faculty Coordinator branch
+            fac_uid = app_mod.users_collection.insert_one({
+                'email': fac_email, 'role': 'admin', 'admin_level': 'faculty',
+                'is_approved': True, 'assigned_branch': 'ALL'
+            }).inserted_id
+            created_user_ids.append(fac_uid)
+            lvl_res = sa_client.post(f'/admin/change-admin-level/{fac_uid}', data={
+                'level': 'faculty', 'assigned_branch': 'MCA'
+            }, follow_redirects=False)
+            self.assertEqual(lvl_res.status_code, 302)
+            updated_fac = app_mod.users_collection.find_one({'_id': fac_uid})
+            self.assertEqual(updated_fac.get('assigned_branch'), 'MCA')
+
+            # Locked faculty sees MCA workspace even if trying ?branch=MBA
+            fac_client = app_mod.app.test_client()
+            with fac_client.session_transaction() as sess:
+                sess['user_id'] = str(fac_uid)
+                sess['role'] = 'admin'
+                sess['admin_level'] = 'faculty'
+                sess['email'] = fac_email
+            fac_dash = fac_client.get('/admin/dashboard?branch=MBA')
+            self.assertEqual(fac_dash.status_code, 200)
+            self.assertIn(b'MCA Coordinator Workspace', fac_dash.data)
+
+            # 3. Create MCA-only Job (min_cgpa=7.5, block_with_alert) and MBA-only Notice
+            sa_client.post('/admin/jobs/add', data={
+                'company': f'Infosys MCAOnly {suffix}',
+                'role': 'Systems Engineer',
+                'package': '7.5 LPA',
+                'location': 'Bengaluru',
+                'min_cgpa': '7.5',
+                'cgpa_policy': 'block_with_alert',
+                'target_branches': ['MCA'],
+                'description': 'Official MCA-only campus recruitment drive description with details.',
+                'action': 'draft',
+            }, follow_redirects=False)
+            mca_job = app_mod.jobs_collection.find_one({'company_name': f'Infosys MCAOnly {suffix}'})
+            self.assertIsNotNone(mca_job)
+            created_job_ids.append(mca_job['_id'])
+            app_mod.jobs_collection.update_one({'_id': mca_job['_id']}, {'$set': {'status': 'published', 'is_published': True}})
+
+            sa_client.post('/admin/announcements/add', data={
+                'title': f'MBA Finance Talk {suffix}',
+                'category': 'Placement',
+                'priority': 'high',
+                'content': 'Mandatory interactive session for MBA final year batch in Auditorium.',
+                'target_branches': ['MBA'],
+                'action': 'draft',
+            }, follow_redirects=False)
+            mba_ann = app_mod.announcements_collection.find_one({'title': f'MBA Finance Talk {suffix}'})
+            self.assertIsNotNone(mba_ann)
+            created_ann_ids.append(mba_ann['_id'])
+            app_mod.announcements_collection.update_one({'_id': mba_ann['_id']}, {'$set': {'status': 'published'}})
+
+            # Seed MCA student (low CGPA 6.8) and MBA student (CGPA 8.5)
+            mca_uid = app_mod.users_collection.insert_one({
+                'email': mca_email, 'role': 'student', 'name': 'MCA LowCGPA',
+                'is_approved': True, 'profile_completed': True
+            }).inserted_id
+            mba_uid = app_mod.users_collection.insert_one({
+                'email': mba_email, 'role': 'student', 'name': 'MBA HighCGPA',
+                'is_approved': True, 'profile_completed': True
+            }).inserted_id
+            created_user_ids.extend([mca_uid, mba_uid])
+            app_mod.students_collection.insert_one({
+                'user_id': mca_uid, 'student_id': f'MCA{suffix}', 'name': 'MCA LowCGPA',
+                'branch': 'MCA', 'cgpa': 6.8, 'is_active': True
+            })
+            app_mod.students_collection.insert_one({
+                'user_id': mba_uid, 'student_id': f'MBA{suffix}', 'name': 'MBA HighCGPA',
+                'branch': 'MBA', 'cgpa': 8.5, 'is_active': True
+            })
+
+            # MCA student sees MCA-only drive WITH Low CGPA Alert, apply blocked, does NOT see MBA notice
+            mca_client = app_mod.app.test_client()
+            with mca_client.session_transaction() as sess:
+                sess['user_id'] = str(mca_uid)
+                sess['role'] = 'student'
+                sess['email'] = mca_email
+                sess['profile_completed'] = True
+            mca_jobs_res = mca_client.get('/student/jobs')
+            self.assertIn(f'Infosys MCAOnly {suffix}'.encode(), mca_jobs_res.data)
+            self.assertIn(b'Low CGPA Alert', mca_jobs_res.data)
+            mca_apply_res = mca_client.post(f"/student/jobs/{mca_job['_id']}/apply", follow_redirects=True)
+            self.assertIn(b'low cgpa alert', mca_apply_res.data.lower())
+            mca_ann_res = mca_client.get('/student/announcements')
+            self.assertNotIn(f'MBA Finance Talk {suffix}'.encode(), mca_ann_res.data)
+
+            # MBA student does NOT see MCA-only drive, DOES see MBA notice
+            mba_client = app_mod.app.test_client()
+            with mba_client.session_transaction() as sess:
+                sess['user_id'] = str(mba_uid)
+                sess['role'] = 'student'
+                sess['email'] = mba_email
+                sess['profile_completed'] = True
+            mba_jobs_res = mba_client.get('/student/jobs')
+            self.assertNotIn(f'Infosys MCAOnly {suffix}'.encode(), mba_jobs_res.data)
+            mba_ann_res = mba_client.get('/student/announcements')
+            self.assertIn(f'MBA Finance Talk {suffix}'.encode(), mba_ann_res.data)
+
+            # GUEST Demo account sees BOTH MBA and MCA items
+            guest_client = app_mod.app.test_client()
+            guest_client.post('/login', data={'role': 'student', 'email': 'GUEST', 'password': 'Guest@123'})
+            g_jobs = guest_client.get('/student/jobs')
+            g_anns = guest_client.get('/student/announcements')
+            self.assertIn(f'Infosys MCAOnly {suffix}'.encode(), g_jobs.data)
+            self.assertIn(f'MBA Finance Talk {suffix}'.encode(), g_anns.data)
+
+            # 4. Live Applicants JSON API + Quick AJAX Stage Update
+            app_id = app_mod.applications_collection.insert_one({
+                'student_id': mca_uid, 'job_id': mca_job['_id'],
+                'company_name': mca_job['company_name'], 'job_role': 'Systems Engineer',
+                'branch': 'MCA', 'cgpa': 6.8, 'status': 'Applied', 'applied_at': app_mod.datetime.datetime.now()
+            }).inserted_id
+            live_resp = sa_client.get(f"/api/admin/jobs/{mca_job['_id']}/applicants")
+            self.assertEqual(live_resp.status_code, 200)
+            live_data = live_resp.get_json()
+            self.assertTrue(live_data['success'])
+            self.assertEqual(live_data['summary']['total'], 1)
+            self.assertEqual(live_data['summary']['mca'], 1)
+            self.assertEqual(live_data['applicants'][0]['branch'], 'MCA')
+
+            ajax_upd = sa_client.post(f'/admin/applications/update/{app_id}', data={'status': 'Shortlisted'}, headers={'X-Requested-With': 'XMLHttpRequest'})
+            self.assertEqual(ajax_upd.status_code, 200)
+            self.assertTrue(ajax_upd.get_json()['success'])
+            self.assertEqual(app_mod.applications_collection.find_one({'_id': app_id})['status'], 'Shortlisted')
+            print("[PASS] MBA/MCA branch isolation, faculty branch lock, DOCX JD extraction, CGPA alerts, GUEST both-branch demo, and Live Applicants API verified.")
+        finally:
+            for jid in created_job_ids:
+                app_mod.applications_collection.delete_many({'job_id': jid})
+                app_mod.jobs_collection.delete_many({'_id': jid})
+            for aid in created_ann_ids:
+                app_mod.announcements_collection.delete_many({'_id': aid})
+            if created_user_ids:
+                app_mod.students_collection.delete_many({'user_id': {'$in': created_user_ids}})
+                app_mod.users_collection.delete_many({'_id': {'$in': created_user_ids}})
+            app_mod.app.config['TESTING'] = prev_testing
+            app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
+            app_mod.limiter.enabled = prev_limiter
+
 if __name__ == '__main__':
     unittest.main()

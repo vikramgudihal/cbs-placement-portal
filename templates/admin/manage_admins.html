@@ -77,57 +77,80 @@ block content %}
   {% endif %}
   <div class="glass-card-heavy" style="padding: 1.5rem">
     <h2 style="color: var(--primary); margin-bottom: 1rem">
-      Approved System Administrators
+      Approved System Administrators &amp; Branch Coordinators
     </h2>
-    <table style="width: 100%; border-collapse: collapse">
-      <thead>
-        <tr style="border-bottom: 2px solid var(--primary)">
-          <th>Email</th>
-          <th>Role Level</th>
-          <th>Created</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for admin in approved %}
-        <tr>
-          <td><strong>{{ admin.email }}</strong></td>
-          <td>
-            {% if admin.admin_level == "super_admin" %}<span class="badge-super"
-              >Super Admin</span
-            >{% elif admin.admin_level == "admin" %}<span class="badge-admin"
-              >Admin</span
-            >{% else %}<span class="badge-faculty">Faculty</span>{% endif %}
-          </td>
-          <td>
-            {{ admin.created_at.strftime("%d-%m-%Y") if admin.created_at else
-            "N/A" }}
-          </td>
-          <td>
-            <form
-              method="POST"
-              action="{{ url_for('change_admin_level', admin_id=admin._id) }}"
-              style="display: flex; gap: 0.5rem; align-items: center"
-            >
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-              <select class="select-level" name="level">
-                <option value="super_admin" {% if admin.admin_level == "super_admin" %}selected{% endif %}>
-                  Super Admin
-                </option>
-                <option value="admin" {% if admin.admin_level == "admin" %}selected{% endif %}>
-                  Admin
-                </option>
-                <option value="faculty" {% if admin.admin_level == "faculty" %}selected{% endif %}>
-                  Faculty Coordinator
-                </option>
-              </select>
-              <button type="submit" class="btn btn-edit">Update</button>
-            </form>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+    <div style="width: 100%; overflow-x: auto;">
+      <table style="width: 100%; border-collapse: collapse; min-width: 640px;">
+        <thead>
+          <tr style="border-bottom: 2px solid var(--primary)">
+            <th>Staff Member</th>
+            <th>Role Level</th>
+            <th>Managed Branch</th>
+            <th>Created</th>
+            <th>Update Role &amp; Branch</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for admin in approved %}
+          <tr>
+            <td>
+              <strong>{{ admin.full_name or admin.name or admin.email }}</strong>
+              <div style="font-size: 0.78rem; color: var(--text-muted);">{{ admin.email }}</div>
+            </td>
+            <td>
+              {% if admin.admin_level == "super_admin" %}<span class="badge-super"
+                >Super Admin</span
+              >{% elif admin.admin_level == "admin" %}<span class="badge-admin"
+                >Admin</span
+              >{% else %}<span class="badge-faculty">Faculty</span>{% endif %}
+            </td>
+            <td>
+              {% set ab = admin.assigned_branch or 'ALL' %}
+              <span style="display: inline-block; padding: 0.22rem 0.65rem; border-radius: 9999px; font-size: 0.78rem; font-weight: 700; {{ 'background: #ede9fe; color: #5b21b6;' if ab == 'MBA' else ('background: #dcfce7; color: #166534;' if ab == 'MCA' else 'background: #dbeafe; color: #1e40af;') }}">
+                {{ 'Both (MBA & MCA)' if ab == 'ALL' else ab }}
+              </span>
+            </td>
+            <td>
+              {{ admin.created_at.strftime("%d-%m-%Y") if admin.created_at else
+              "N/A" }}
+            </td>
+            <td>
+              <form
+                method="POST"
+                action="{{ url_for('change_admin_level', admin_id=admin._id) }}"
+                style="display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center"
+              >
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                <select class="select-level" name="level">
+                  <option value="super_admin" {% if admin.admin_level == "super_admin" %}selected{% endif %}>
+                    Super Admin
+                  </option>
+                  <option value="admin" {% if admin.admin_level == "admin" %}selected{% endif %}>
+                    Admin
+                  </option>
+                  <option value="faculty" {% if admin.admin_level == "faculty" %}selected{% endif %}>
+                    Faculty Coordinator
+                  </option>
+                </select>
+                <select class="select-level" name="assigned_branch" title="Assign Department">
+                  <option value="ALL" {% if (admin.assigned_branch or 'ALL') == 'ALL' %}selected{% endif %}>
+                    All (MBA + MCA)
+                  </option>
+                  <option value="MBA" {% if admin.assigned_branch == 'MBA' %}selected{% endif %}>
+                    MBA Only
+                  </option>
+                  <option value="MCA" {% if admin.assigned_branch == 'MCA' %}selected{% endif %}>
+                    MCA Only
+                  </option>
+                </select>
+                <button type="submit" class="btn btn-edit">Update</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 </div>
 <style>

@@ -580,7 +580,12 @@
           {% endif %}
         </div>
 
-        <h2 class="role-title" style="font-size: 1.15rem; margin-bottom: 0.65rem;">{{ job.role }}</h2>
+        <h2 class="role-title" style="font-size: 1.15rem; margin-bottom: 0.45rem;">{{ job.role }}</h2>
+        <div style="margin-bottom: 0.65rem;">
+          <span style="display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem; border-radius: 9999px; font-size: 0.72rem; font-weight: 800; background: #ede9fe; color: #5b21b6;">
+            <i class="ph-bold ph-git-branch"></i> {{ job.audience_label or 'Both (MBA & MCA)' }}
+          </span>
+        </div>
 
         <!-- Package & Date Banner inside Card -->
         <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 0.9rem; margin-bottom: 0.85rem; display: flex; justify-content: space-between; align-items: center;">
@@ -605,10 +610,16 @@
           </span>
           {% else %}
           <span class="eligibility-pill lock">
-            <i class="ph-bold ph-lock"></i> Min {{ job.min_cgpa }} Required
+            <i class="ph-bold ph-warning-circle"></i> Min {{ job.min_cgpa }} Required
           </span>
           {% endif %}
         </div>
+        {% if not is_eligible %}
+        <div role="alert" style="margin-bottom: 0.65rem; padding: 0.45rem 0.7rem; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.74rem; font-weight: 700; display: flex; align-items: center; gap: 0.35rem;">
+          <i class="ph-bold ph-warning"></i>
+          <span>Low CGPA Alert: Your CGPA ({{ stud_cgpa }}) is below {{ job.min_cgpa }}</span>
+        </div>
+        {% endif %}
       </div>
 
       <!-- Action Buttons Row -->
@@ -618,13 +629,13 @@
           <span class="status-chip-applied" style="flex: 1; justify-content: center;">
             <i class="ph-bold ph-check-circle"></i> Applied
           </span>
-          {% elif is_eligible %}
+          {% elif is_eligible or job.cgpa_policy == 'soft_alert_allow' %}
             {% set reqs = job.custom_requirements or {} %}
             <button type="button" class="btn-apply-corp" style="flex: 1; justify-content: center;" onclick="openApplyModal('{{ job._id }}', '{{ job.company_name|escape }}', '{{ job.role|escape }}', {{ reqs|tojson|forceescape }})">
-              Apply Now <i class="ph-bold ph-arrow-right"></i>
+              {{ 'Apply Now' if is_eligible else 'Apply (Low CGPA Note)' }} <i class="ph-bold ph-arrow-right"></i>
             </button>
           {% else %}
-          <span style="flex: 1; text-align: center; font-size: 0.78rem; color: var(--text-subtle); display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem;">
+          <span style="flex: 1; text-align: center; font-size: 0.78rem; color: #b91c1c; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem;">
             <i class="ph-bold ph-lock"></i> Criteria Not Met
           </span>
           {% endif %}
@@ -692,7 +703,8 @@
             {% endif %}
           </div>
           <h2 class="role-title">{{ job.role }}</h2>
-          <div style="display: flex; gap: 0.5rem; align-items: center; font-size: 0.775rem; color: var(--text-subtle);">
+          <div style="display: flex; gap: 0.5rem; align-items: center; font-size: 0.775rem; color: var(--text-subtle); flex-wrap: wrap;">
+            <span style="padding: 0.12rem 0.5rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 800; background: #ede9fe; color: #5b21b6;">{{ job.audience_label or 'Both (MBA & MCA)' }}</span>
             <span><i class="ph-bold ph-briefcase"></i> {{ job.employment_type or 'Full-Time Campus' }}</span>
             <span>•</span>
             <span><i class="ph-bold ph-map-pin"></i> {{ job.location or 'Multiple Locations' }}</span>
@@ -724,8 +736,8 @@
               <i class="ph-bold ph-check"></i> Eligible (Min {{ job.min_cgpa }})
             </span>
             {% else %}
-            <span class="eligibility-pill lock">
-              <i class="ph-bold ph-lock"></i> Min {{ job.min_cgpa }} Required
+            <span class="eligibility-pill lock" title="Low CGPA Alert: Your CGPA ({{ stud_cgpa }}) is below {{ job.min_cgpa }}">
+              <i class="ph-bold ph-warning"></i> Low CGPA (Min {{ job.min_cgpa }})
             </span>
             {% endif %}
           </div>
@@ -738,13 +750,13 @@
         <span class="status-chip-applied">
           <i class="ph-bold ph-check-circle"></i> Applied
         </span>
-        {% elif is_eligible %}
+        {% elif is_eligible or job.cgpa_policy == 'soft_alert_allow' %}
           {% set reqs = job.custom_requirements or {} %}
           <button type="button" class="btn-apply-corp" onclick="openApplyModal('{{ job._id }}', '{{ job.company_name|escape }}', '{{ job.role|escape }}', {{ reqs|tojson|forceescape }})">
-            Apply Now <i class="ph-bold ph-arrow-right"></i>
+            {{ 'Apply Now' if is_eligible else 'Apply (Low CGPA Note)' }} <i class="ph-bold ph-arrow-right"></i>
           </button>
         {% else %}
-        <span style="font-size: 0.775rem; color: var(--text-subtle); display: inline-flex; align-items: center; gap: 0.25rem;">
+        <span style="font-size: 0.775rem; color: #b91c1c; font-weight: 700; display: inline-flex; align-items: center; gap: 0.25rem;">
           <i class="ph-bold ph-lock"></i> Criteria Not Met
         </span>
         {% endif %}

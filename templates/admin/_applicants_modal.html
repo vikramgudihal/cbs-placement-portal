@@ -1,0 +1,246 @@
+<!-- Live On-Screen Drive Applicants Modal (No Excel Download Required) -->
+<div id="liveApplicantsModal" class="modal-overlay" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.68); backdrop-filter: blur(5px); z-index: 9999; align-items: center; justify-content: center; padding: 1rem; box-sizing: border-box;">
+  <div style="background: var(--surface, #ffffff); width: 100%; max-width: 960px; max-height: 90vh; border-radius: 20px; border: 1px solid var(--border); box-shadow: 0 25px 60px rgba(15, 23, 42, 0.35); display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;">
+    <!-- Header -->
+    <div style="padding: 1.15rem 1.4rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; background: linear-gradient(135deg, #0f172a, #1e3a8a); color: #ffffff;">
+      <div style="min-width: 0;">
+        <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #bfdbfe;">Live Drive Applicant Roster</div>
+        <h3 id="liveAppModalTitle" style="margin: 0.2rem 0 0 0; font-size: 1.15rem; font-weight: 900; color: #ffffff; word-break: break-word;">Loading applicants...</h3>
+        <div id="liveAppModalMeta" style="font-size: 0.78rem; color: #dbeafe; margin-top: 0.25rem;"></div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0;">
+        <a id="liveAppExcelLink" href="#" style="display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.42rem 0.8rem; border-radius: 10px; background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(16, 185, 129, 0.55); color: #ecfdf5; font-size: 0.76rem; font-weight: 700; text-decoration: none;">
+          <i class="ph-bold ph-file-xls"></i> Excel
+        </a>
+        <button type="button" onclick="closeLiveApplicantsModal()" aria-label="Close" style="background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.28); color: #ffffff; width: 34px; height: 34px; border-radius: 10px; cursor: pointer; font-size: 1.1rem; display: inline-flex; align-items: center; justify-content: center;">
+          <i class="ph-bold ph-x"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Summary & Filters -->
+    <div style="padding: 0.9rem 1.25rem; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center; justify-content: space-between; background: var(--bg, #f8fafc);">
+      <div id="liveAppSummaryPills" style="display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center;"></div>
+      <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; flex: 1 1 280px; justify-content: flex-end;">
+        <input type="text" id="liveAppSearch" oninput="renderFilteredLiveApplicants()" placeholder="Search name or roll no..." style="flex: 1 1 160px; min-width: 0; padding: 0.48rem 0.75rem; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: var(--text-main); font-size: 0.82rem;" />
+        <select id="liveAppBranchFilter" onchange="renderFilteredLiveApplicants()" style="padding: 0.48rem 0.75rem; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: var(--text-main); font-size: 0.82rem; font-weight: 600;">
+          <option value="ALL">All Branches</option>
+          <option value="MBA">MBA Only</option>
+          <option value="MCA">MCA Only</option>
+        </select>
+        <select id="liveAppStatusFilter" onchange="renderFilteredLiveApplicants()" style="padding: 0.48rem 0.75rem; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: var(--text-main); font-size: 0.82rem; font-weight: 600;">
+          <option value="ALL">All Stages</option>
+          <option value="Applied">Applied</option>
+          <option value="Shortlisted">Shortlisted</option>
+          <option value="GD">GD</option>
+          <option value="Interview">Interview</option>
+          <option value="Selected">Selected</option>
+          <option value="Rejected">Rejected</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Body -->
+    <div id="liveAppTableBody" style="padding: 1rem 1.25rem; overflow-y: auto; flex: 1;">
+      <div style="text-align: center; padding: 2.5rem; color: var(--text-muted);">Loading live applicants...</div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .live-app-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+  }
+  .live-app-table th {
+    text-align: left;
+    padding: 0.65rem 0.6rem;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    border-bottom: 1.5px solid var(--border);
+    white-space: nowrap;
+  }
+  .live-app-table td {
+    padding: 0.7rem 0.6rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+    color: var(--text-main);
+  }
+  @media (max-width: 720px) {
+    .live-app-table thead { display: none; }
+    .live-app-table, .live-app-table tbody, .live-app-table tr, .live-app-table td {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .live-app-table tr {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.75rem;
+      margin-bottom: 0.75rem;
+      background: var(--surface);
+    }
+    .live-app-table td {
+      border-bottom: none;
+      padding: 0.28rem 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .live-app-table td::before {
+      content: attr(data-label);
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+  }
+</style>
+
+<script>
+  let _liveApplicantsCache = [];
+  let _liveApplicantsJobId = '';
+
+  async function openLiveApplicantsModal(jobId) {
+    _liveApplicantsJobId = jobId;
+    const modal = document.getElementById('liveApplicantsModal');
+    const titleEl = document.getElementById('liveAppModalTitle');
+    const metaEl = document.getElementById('liveAppModalMeta');
+    const pillsEl = document.getElementById('liveAppSummaryPills');
+    const bodyEl = document.getElementById('liveAppTableBody');
+    const excelEl = document.getElementById('liveAppExcelLink');
+
+    modal.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    titleEl.textContent = 'Loading applicants...';
+    metaEl.textContent = '';
+    pillsEl.innerHTML = '';
+    bodyEl.innerHTML = '<div style="text-align:center; padding:2.5rem; color:var(--text-muted);"><span class="btn-spinner" style="margin-right:8px;"></span> Fetching live applied list...</div>';
+    if (excelEl) excelEl.href = `/admin/export/applications/job/${jobId}/excel`;
+
+    try {
+      const resp = await fetch(`/api/admin/jobs/${jobId}/applicants`);
+      const data = await resp.json();
+      if (!data.success) {
+        bodyEl.innerHTML = `<div style="text-align:center; padding:2rem; color:#dc2626; font-weight:700;">${data.error || 'Could not load applicants.'}</div>`;
+        return;
+      }
+
+      titleEl.textContent = `${data.job.company_name} — ${data.job.role}`;
+      metaEl.textContent = `Audience: ${data.job.audience_label} • Min CGPA: ${data.job.min_cgpa || 0}`;
+      const s = data.summary || {};
+      pillsEl.innerHTML = `
+        <span style="padding:0.28rem 0.7rem; border-radius:9999px; background:#dbeafe; color:#1e40af; font-size:0.76rem; font-weight:800;">Total Applied: ${s.total || 0}</span>
+        <span style="padding:0.28rem 0.7rem; border-radius:9999px; background:#ede9fe; color:#5b21b6; font-size:0.76rem; font-weight:700;">MBA: ${s.mba || 0}</span>
+        <span style="padding:0.28rem 0.7rem; border-radius:9999px; background:#dcfce7; color:#166534; font-size:0.76rem; font-weight:700;">MCA: ${s.mca || 0}</span>
+        <span style="padding:0.28rem 0.7rem; border-radius:9999px; background:#fef3c7; color:#92400e; font-size:0.76rem; font-weight:700;">Shortlisted: ${s.shortlisted || 0}</span>
+      `;
+      _liveApplicantsCache = data.applicants || [];
+      document.getElementById('liveAppSearch').value = '';
+      document.getElementById('liveAppBranchFilter').value = 'ALL';
+      document.getElementById('liveAppStatusFilter').value = 'ALL';
+      renderFilteredLiveApplicants();
+    } catch (err) {
+      bodyEl.innerHTML = '<div style="text-align:center; padding:2rem; color:#dc2626; font-weight:700;">Network error while loading applicants.</div>';
+    }
+  }
+
+  function renderFilteredLiveApplicants() {
+    const bodyEl = document.getElementById('liveAppTableBody');
+    const q = (document.getElementById('liveAppSearch').value || '').trim().toLowerCase();
+    const bFilter = document.getElementById('liveAppBranchFilter').value;
+    const sFilter = document.getElementById('liveAppStatusFilter').value;
+
+    const list = _liveApplicantsCache.filter(a => {
+      if (bFilter !== 'ALL' && (a.branch || '').toUpperCase() !== bFilter) return false;
+      if (sFilter !== 'ALL' && (a.status || '') !== sFilter) return false;
+      if (q && !(String(a.name).toLowerCase().includes(q) || String(a.student_id).toLowerCase().includes(q) || String(a.email).toLowerCase().includes(q))) {
+        return false;
+      }
+      return true;
+    });
+
+    if (!list.length) {
+      bodyEl.innerHTML = '<div style="text-align:center; padding:2.5rem; color:var(--text-muted); font-weight:600;">No applicants match this filter yet.</div>';
+      return;
+    }
+
+    const stages = ['Applied', 'Shortlisted', 'GD', 'Interview', 'Selected', 'Rejected'];
+    const rowsHtml = list.map(a => {
+      const bColor = a.branch === 'MBA' ? 'background:#ede9fe;color:#5b21b6;' : (a.branch === 'MCA' ? 'background:#dcfce7;color:#166534;' : 'background:#f1f5f9;color:#334155;');
+      const opts = stages.map(st => `<option value="${st}" ${a.status === st ? 'selected' : ''}>${st}</option>`).join('');
+      const resumeLink = a.resume_url
+        ? `<a href="${a.resume_url}" target="_blank" style="display:inline-flex;align-items:center;gap:0.25rem;padding:0.25rem 0.55rem;border-radius:7px;background:#eff6ff;color:#1d4ed8;font-weight:700;font-size:0.75rem;text-decoration:none;"><i class="ph-bold ph-file-pdf"></i> Resume</a>`
+        : '<span style="color:var(--text-muted);font-size:0.75rem;">No PDF</span>';
+      return `
+        <tr>
+          <td data-label="Roll No"><code style="font-weight:700;font-size:0.78rem;">${a.student_id}</code></td>
+          <td data-label="Candidate">
+            <div style="font-weight:700;">${a.name}</div>
+            <div style="font-size:0.74rem;color:var(--text-muted);">${a.email}</div>
+          </td>
+          <td data-label="Branch"><span style="padding:0.18rem 0.55rem;border-radius:9999px;font-weight:800;font-size:0.73rem;${bColor}">${a.branch}</span></td>
+          <td data-label="CGPA"><strong>${a.cgpa}</strong></td>
+          <td data-label="Applied"><span style="font-size:0.76rem;color:var(--text-muted);">${a.applied_at}</span></td>
+          <td data-label="Resume">${resumeLink}</td>
+          <td data-label="Stage">
+            <select onchange="updateLiveApplicantStage('${a._id}', this)" style="padding:0.32rem 0.5rem;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text-main);font-size:0.78rem;font-weight:700;">
+              ${opts}
+            </select>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    bodyEl.innerHTML = `
+      <table class="live-app-table">
+        <thead>
+          <tr>
+            <th>Roll No</th>
+            <th>Candidate</th>
+            <th>Branch</th>
+            <th>CGPA</th>
+            <th>Applied</th>
+            <th>Resume</th>
+            <th>Update Stage</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    `;
+  }
+
+  async function updateLiveApplicantStage(appId, selectEl) {
+    const newStatus = selectEl.value;
+    const formData = new FormData();
+    formData.append('csrf_token', "{{ csrf_token() }}");
+    formData.append('status', newStatus);
+    try {
+      const resp = await fetch(`/admin/applications/update/${appId}`, {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        body: formData
+      });
+      const res = await resp.json();
+      if (res && res.success) {
+        const found = _liveApplicantsCache.find(x => x._id === appId);
+        if (found) found.status = newStatus;
+      }
+    } catch (e) {
+      alert('Could not update status right now.');
+    }
+  }
+
+  function closeLiveApplicantsModal() {
+    document.getElementById('liveApplicantsModal').style.display = 'none';
+    document.body.style.overflow = '';
+  }
+
+  document.getElementById('liveApplicantsModal').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeLiveApplicantsModal();
+  });
+</script>

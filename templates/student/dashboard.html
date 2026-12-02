@@ -1129,8 +1129,9 @@
             <span class="spec-pill">
               <i class="ph-bold ph-identification-card"></i> {{ student.student_id or 'CBS-N/A' }}
             </span>
-            <span class="spec-pill">
-              <i class="ph-bold ph-graduation-cap"></i> {{ student.branch or 'General' }}
+            <span class="spec-pill" style="background: rgba(79, 70, 229, 0.25); border-color: rgba(129, 140, 248, 0.45); color: #e0e7ff;">
+              <i class="ph-bold ph-graduation-cap"></i>
+              {{ 'MBA & MCA Demo Portal' if student_branch == 'ALL' else (student_branch ~ ' Placement Console' if student_branch in ['MBA', 'MCA'] else (student.branch or 'General')) }}
             </span>
             <span class="spec-pill">
               <i class="ph-bold ph-chart-bar"></i> {{ student.cgpa or '0.0' }} CGPA

@@ -722,6 +722,9 @@
           <span class="th-badge {% if cat == 'placement' %}placement{% elif cat == 'academic' %}academic{% else %}general{% endif %}">
             <i class="ph-bold ph-tag"></i> {{ ann.category or 'General' }}
           </span>
+          <span class="th-badge" style="background: #ede9fe; color: #5b21b6; border-color: #ddd6fe;">
+            <i class="ph-bold ph-git-branch"></i> {{ ann.audience_label or 'Both (MBA & MCA)' }}
+          </span>
 
           {% if priority == 'urgent' %}
           <span class="th-badge priority-urgent">

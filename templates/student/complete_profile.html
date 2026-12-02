@@ -294,15 +294,12 @@
             <span>Current Branch / Program *</span>
             <span id="badge_branch" class="badge-autofill" style="display: none;"><i class="ph-bold ph-sparkle"></i> Auto-filled</span>
           </label>
-          <input
-            type="text"
-            id="field_branch"
-            name="branch"
-            required
-            class="form-control"
-            placeholder="e.g. MCA, MBA, Computer Science"
-            value="{{ student.branch if student and student.branch else '' }}"
-          />
+          {% set curr_b = (student.branch if student and student.branch else '')|upper %}
+          <select id="field_branch" name="branch" required class="form-control">
+            <option value="">-- Select Program (MBA / MCA) --</option>
+            <option value="MCA" {% if 'MCA' in curr_b %}selected{% endif %}>MCA</option>
+            <option value="MBA" {% if 'MBA' in curr_b %}selected{% endif %}>MBA</option>
+          </select>
         </div>
       </div>
 

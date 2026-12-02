@@ -14,6 +14,17 @@ from io import StringIO
 from flask import make_response
 from utils.excel_generator import generate_student_export, generate_application_export, generate_stage_progression_excel
 from utils.profile_formatters import normalize_skills, skills_to_csv_string, parse_projects
+from utils.branch_helpers import (
+    SUPPORTED_BRANCHES,
+    normalize_branch_code,
+    normalize_admin_assigned_branch,
+    parse_target_branches,
+    is_visible_to_branch,
+    format_branch_audience_label,
+    student_branch_query,
+    target_branch_item_query,
+)
+from utils.jd_parser import parse_company_jd_bytes
 import re
 import secrets
 from utils.password_recovery import (
@@ -938,6 +949,7 @@ def login_post():
         session['email'] = user['email']
         session['is_guest'] = bool(user.get('is_guest') or (user.get('email') or '').lower() == 'guest@cbs.edu')
         session['admin_level'] = user.get('admin_level', None)  # For admin hierarchy
+        session['assigned_branch'] = normalize_admin_assigned_branch(user.get('assigned_branch')) if user['role'] == 'admin' else None
         session['profile_photo_id'] = str(user['profile_photo_id']) if user.get('profile_photo_id') else ''
         
         # Ensure name is in session
@@ -1067,8 +1079,18 @@ def complete_profile():
                 }
             }
             
-            # Simple flattening for primary sorting/filtering
-            main_branch = request.form.get('pg_branch') if request.form.get('pg_degree') else request.form.get('ug_branch')
+            # Clean 2-Branch Program (MBA / MCA) + optional specialization
+            raw_branch = (request.form.get('branch') or '').strip()
+            raw_pg_degree = (request.form.get('pg_degree') or '').strip()
+            raw_pg_branch = (request.form.get('pg_branch') or '').strip()
+            raw_ug_branch = (request.form.get('ug_branch') or '').strip()
+            canonical_branch = normalize_branch_code(raw_branch, pg_degree=raw_pg_degree, pg_branch=raw_pg_branch)
+            if not canonical_branch:
+                canonical_branch = normalize_branch_code(raw_ug_branch)
+            main_branch = canonical_branch or raw_branch or (raw_pg_branch if raw_pg_degree else raw_ug_branch)
+            specialization = (request.form.get('specialization') or '').strip() or (
+                raw_pg_branch if raw_pg_branch and raw_pg_branch.upper() not in ('MBA', 'MCA') else ''
+            )
             main_cgpa = safe_float(request.form.get('pg_score') or request.form.get('ug_score'))
 
             skills = request.form.get('skills', '')
@@ -1113,6 +1135,7 @@ def complete_profile():
                 },
                 'academic': academic,
                 'branch': main_branch,
+                'specialization': specialization,
                 'cgpa': main_cgpa,
                 'skills': normalize_skills(skills),
                 'projects': projects,
@@ -1316,6 +1339,7 @@ def signup_post():
                 return redirect(url_for('signup'))
             
             student_id_code = roll_no
+            selected_program = normalize_branch_code(request.form.get('branch'))
             
             # Create User with profile_completed = False, is_approved = False
             accepted_policies = bool(request.form.get('accept_policies'))
@@ -1324,6 +1348,7 @@ def signup_post():
                 'password': hash_password(password),
                 'role': 'student',
                 'name': name,
+                'branch': selected_program or '',
                 'is_approved': False,
                 'profile_completed': False,  # Flag to trigger profile flow
                 'policy_accepted': accepted_policies,
@@ -1336,6 +1361,7 @@ def signup_post():
                 'user_id': user_id,
                 'student_id': student_id_code,
                 'name': name,
+                'branch': selected_program or '',
                 'registered_at': datetime.datetime.now(),
                 'is_active': False
             })
@@ -2200,64 +2226,172 @@ def run_portal_periodic_maintenance():
     except Exception as e:
         app.logger.warning(f"Periodic maintenance check warning: {e}")
 
+def _get_admin_branch_context():
+    """
+    Resolve active branch scope ('ALL', 'MBA', or 'MCA') and whether the current
+    faculty coordinator is scoped by Super Admin to a single branch.
+    """
+    admin_level = session.get('admin_level')
+    assigned_branch = 'ALL'
+    try:
+        uid = ObjectId(session['user_id'])
+        u_doc = users_collection.find_one({'_id': uid}, {'assigned_branch': 1, 'admin_level': 1})
+        if u_doc:
+            admin_level = u_doc.get('admin_level') or admin_level
+            assigned_branch = normalize_admin_assigned_branch(u_doc.get('assigned_branch'))
+            session['admin_level'] = admin_level
+            session['assigned_branch'] = assigned_branch
+    except Exception:
+        assigned_branch = normalize_admin_assigned_branch(session.get('assigned_branch'))
+
+    if admin_level == 'faculty' and assigned_branch in SUPPORTED_BRANCHES:
+        return {
+            'active_branch': assigned_branch,
+            'assigned_branch': assigned_branch,
+            'locked_branch': True,
+        }
+
+    req_branch = request.args.get('branch')
+    if req_branch is not None:
+        active_branch = normalize_admin_assigned_branch(req_branch)
+        session['admin_view_branch'] = active_branch
+    else:
+        active_branch = normalize_admin_assigned_branch(session.get('admin_view_branch') or 'ALL')
+
+    return {
+        'active_branch': active_branch,
+        'assigned_branch': 'ALL',
+        'locked_branch': False,
+    }
+
+
+def _get_student_branch(student, user=None):
+    """Return normalized 'MBA', 'MCA', or 'ALL' (for GUEST preview account)."""
+    if session.get('is_guest') or (user and user.get('is_guest')) or (student and student.get('is_guest')):
+        return 'ALL'
+    if not student:
+        return ''
+    acad = student.get('academic') if isinstance(student.get('academic'), dict) else {}
+    pg = acad.get('pg') if isinstance(acad.get('pg'), dict) else {}
+    return normalize_branch_code(student.get('branch'), pg_degree=pg.get('degree'), pg_branch=pg.get('branch'))
+
+
+def _query_students_by_target_branches(target_branches, min_cgpa=0.0):
+    """Fetch student user_ids matching selected target_branches (MBA / MCA / Both)."""
+    targets = parse_target_branches(target_branches)
+    clauses = []
+    if set(targets) != set(SUPPORTED_BRANCHES):
+        branch_q = student_branch_query(targets[0])
+        if branch_q:
+            clauses.append({'$or': [branch_q, {'is_guest': True}]})
+    if min_cgpa and float(min_cgpa) > 0:
+        clauses.append({'$or': [{'cgpa': {'$gte': float(min_cgpa)}}, {'is_guest': True}]})
+    query = {'$and': clauses} if len(clauses) > 1 else (clauses[0] if clauses else {})
+    return list(students_collection.find(query, {'user_id': 1, 'name': 1, 'cgpa': 1, 'branch': 1}))
+
+
+def _enrich_jobs_applicant_counts(jobs_list):
+    """Attach total, MBA, MCA, and shortlisted applicant counts + audience label to jobs."""
+    if not jobs_list:
+        return jobs_list
+    job_ids = [j['_id'] for j in jobs_list]
+    agg_rows = list(applications_collection.aggregate([
+        {'$match': {'job_id': {'$in': job_ids}}},
+        {'$lookup': {
+            'from': 'students',
+            'localField': 'student_id',
+            'foreignField': 'user_id',
+            'as': 'st'
+        }},
+        {'$unwind': {'path': '$st', 'preserveNullAndEmptyArrays': True}},
+        {'$project': {
+            'job_id': 1,
+            'status': 1,
+            'raw_branch': {'$ifNull': ['$st.branch', {'$ifNull': ['$branch', '']}]}
+        }}
+    ]))
+
+    stats_by_job = {}
+    for r in agg_rows:
+        jid = r.get('job_id')
+        bucket = stats_by_job.setdefault(jid, {'total': 0, 'mba': 0, 'mca': 0, 'shortlisted': 0})
+        bucket['total'] += 1
+        norm_b = normalize_branch_code(r.get('raw_branch'))
+        if norm_b == 'MBA':
+            bucket['mba'] += 1
+        elif norm_b == 'MCA':
+            bucket['mca'] += 1
+        if r.get('status') in ('Shortlisted', 'Aptitude', 'GD', 'Technical_R1', 'Technical_R2', 'Interview', 'HR_Interview', 'Selected'):
+            bucket['shortlisted'] += 1
+
+    for j in jobs_list:
+        b = stats_by_job.get(j['_id'], {})
+        j['applicant_count'] = b.get('total', 0)
+        j['mba_applicant_count'] = b.get('mba', 0)
+        j['mca_applicant_count'] = b.get('mca', 0)
+        j['shortlisted_count'] = b.get('shortlisted', 0)
+        j['target_branches'] = parse_target_branches(j.get('target_branches'))
+        j['audience_label'] = format_branch_audience_label(j['target_branches'])
+        j['cgpa_policy'] = j.get('cgpa_policy') or 'block_with_alert'
+    return jobs_list
+
+
 @app.route('/admin/dashboard')
 @login_required(role='admin')
 def admin_dashboard():
     # Throttled maintenance check on dashboard load
     run_portal_periodic_maintenance()
-    # Check if user is super admin or faculty
     admin_level = session.get('admin_level')
-    
-    total_students = students_collection.count_documents({})
-    placed_count = len(applications_collection.distinct('student_id', {'status': 'Selected'}))
+    branch_ctx = _get_admin_branch_context()
+    active_branch = branch_ctx['active_branch']
+
+    student_filter = student_branch_query(active_branch)
+    job_filter = target_branch_item_query(active_branch)
+    ann_filter = target_branch_item_query(active_branch)
+
+    matched_students = list(students_collection.find(student_filter, {'user_id': 1}))
+    matched_student_uids = [s['user_id'] for s in matched_students if s.get('user_id')]
+    total_students = len(matched_students)
+
+    if active_branch in SUPPORTED_BRANCHES:
+        app_match = {'student_id': {'$in': matched_student_uids}}
+        placed_count = len(applications_collection.distinct('student_id', {'student_id': {'$in': matched_student_uids}, 'status': 'Selected'}))
+    else:
+        app_match = {}
+        placed_count = len(applications_collection.distinct('student_id', {'status': 'Selected'}))
     placement_rate = round((placed_count / max(total_students, 1)) * 100, 1)
 
     stats = {
-        'total_jobs': jobs_collection.count_documents({}),
+        'total_jobs': jobs_collection.count_documents(job_filter),
         'total_students': total_students,
-        'total_applications': applications_collection.count_documents({}),
+        'total_applications': applications_collection.count_documents(app_match),
         'placed_count': placed_count,
         'placement_rate': placement_rate
     }
-    
+
     # Chart Data: Application Status Distribution
-    pipeline = [
-        {'$group': {'_id': '$status', 'count': {'$sum': 1}}}
-    ]
+    pipeline = []
+    if app_match:
+        pipeline.append({'$match': app_match})
+    pipeline.append({'$group': {'_id': '$status', 'count': {'$sum': 1}}})
     status_counts = list(applications_collection.aggregate(pipeline))
     chart_data = {item['_id']: item['count'] for item in status_counts}
     for status in ['Applied', 'Shortlisted', 'GD', 'Interview', 'Selected', 'Rejected']:
         if status not in chart_data:
             chart_data[status] = 0
 
-    jobs = list(jobs_collection.find().sort('created_at', -1).limit(6))
-    if jobs:
-        job_ids = [j['_id'] for j in jobs]
-        agg_counts = list(applications_collection.aggregate([
-            {'$match': {'job_id': {'$in': job_ids}}},
-            {'$group': {
-                '_id': '$job_id',
-                'total': {'$sum': 1},
-                'shortlisted': {
-                    '$sum': {
-                        '$cond': [{'$in': ['$status', ['Shortlisted', 'GD', 'Interview', 'Selected']]}, 1, 0]
-                    }
-                }
-            }}
-        ]))
-        counts_map = {row['_id']: row for row in agg_counts}
-        for j in jobs:
-            row = counts_map.get(j['_id'], {})
-            j['applicant_count'] = row.get('total', 0)
-            j['shortlisted_count'] = row.get('shortlisted', 0)
+    jobs = _enrich_jobs_applicant_counts(list(jobs_collection.find(job_filter).sort('created_at', -1).limit(6)))
 
-    announcements = list(announcements_collection.find().sort('created_at', -1).limit(5))
-    
+    announcements = list(announcements_collection.find(ann_filter).sort('created_at', -1).limit(5))
+    for ann in announcements:
+        ann['target_branches'] = parse_target_branches(ann.get('target_branches'))
+        ann['audience_label'] = format_branch_audience_label(ann['target_branches'])
+
     # Get pending students for approval (only super admins)
     pending_students = []
     urgent_notifications = []
     if admin_level == 'super_admin':
-        pipeline = [
+        pending_pipeline = [
             {'$match': {'is_approved': False}},
             {'$lookup': {
                 'from': 'students',
@@ -2268,28 +2402,28 @@ def admin_dashboard():
             {'$unwind': {'path': '$student_info', 'preserveNullAndEmptyArrays': True}},
             {'$sort': {'created_at': -1}}
         ]
-        pending_students = list(users_collection.aggregate(pipeline))
-        
-        # Fetch unread urgent approval requests & registration notifications for Super Admin
+        pending_students = list(users_collection.aggregate(pending_pipeline))
+
         urgent_notifications = list(notifications_collection.find({
             'user_id': ObjectId(session['user_id']),
             'type': {'$in': ['approval_reminder', 'registration', 'admin_registration']},
             'is_read': False
         }).sort('created_at', -1).limit(15))
-        
+
         urgent_emails = {n.get('requester_email') for n in urgent_notifications if n.get('requester_email')}
         for u in pending_students:
             u['has_urgent_reminder'] = u.get('email') in urgent_emails
-    
-    # Add pending approvals to stats
+
     stats['pending_approvals'] = len(pending_students)
-    
-    return render_template('admin/dashboard.html', 
-                         stats=stats, 
-                         jobs=jobs, 
-                         announcements=announcements, 
+
+    return render_template('admin/dashboard.html',
+                         stats=stats,
+                         jobs=jobs,
+                         announcements=announcements,
                          chart_data=chart_data,
                          admin_level=admin_level,
+                         branch_ctx=branch_ctx,
+                         active_branch=active_branch,
                          pending_students=pending_students,
                          urgent_notifications=urgent_notifications)
 
@@ -2372,6 +2506,17 @@ def add_job():
         url = request.form.get('url', '').strip()
 
         # Drive-Specific Custom Candidate Application Requirements
+        # Drive-Specific Visibility, CGPA Policy & Candidate Requirements
+        branch_ctx = _get_admin_branch_context()
+        if branch_ctx['locked_branch'] and admin_level == 'faculty':
+            target_branches = [branch_ctx['assigned_branch']]
+        else:
+            target_branches = parse_target_branches(request.form.getlist('target_branches'), fallback_branch='ALL')
+
+        cgpa_policy = (request.form.get('cgpa_policy') or 'block_with_alert').strip()
+        if cgpa_policy not in ('block_with_alert', 'soft_alert_allow'):
+            cgpa_policy = 'block_with_alert'
+
         custom_requirements = {
             'require_github': bool(request.form.get('require_github')),
             'require_linkedin': bool(request.form.get('require_linkedin')),
@@ -2388,6 +2533,8 @@ def add_job():
             'location': location,
             'employment_type': employment_type,
             'min_cgpa': min_cgpa,
+            'cgpa_policy': cgpa_policy,
+            'target_branches': target_branches,
             'drive_date': drive_date,
             'expires_at': expires_at,
             'attachment_id': attachment_id,
@@ -2404,44 +2551,46 @@ def add_job():
 
         result = jobs_collection.insert_one(job_doc)
 
-        # Only notify students if the job is published
+        # Only notify students in targeted branches if published
         if action == 'publish':
-            # Smart Notification: Only notify eligible students
-            query = {'is_active': True}
-            if min_cgpa > 0:
-                query['cgpa'] = {'$gte': min_cgpa}
-                
-            students = list(students_collection.find(query, {'user_id': 1, 'name': 1, 'cgpa': 1}))
+            students = _query_students_by_target_branches(target_branches, min_cgpa=0.0)
             notifications = []
-            
+            audience_text = format_branch_audience_label(target_branches)
             for s in students:
+                s_cgpa = float(s.get('cgpa') or 0)
+                is_low_cgpa = (min_cgpa > 0 and s_cgpa < min_cgpa and s.get('branch') != 'MCA / MBA')
+                note_msg = (
+                    f"Position: {role_name} ({audience_text}). Low CGPA Alert: Minimum {min_cgpa} CGPA required."
+                    if is_low_cgpa else
+                    f"Position: {role_name} ({audience_text}). Check eligibility and apply now!"
+                )
                 notifications.append({
                     'user_id': s['user_id'],
                     'title': f"🎯 New Job: {company}",
-                    'message': f"Position: {role_name}. You are eligible! Check details.",
+                    'message': note_msg,
                     'link': '/student/jobs',
                     'is_read': False,
                     'created_at': datetime.datetime.now(),
                     'type': 'job_posting',
                     'meta': {'job_id': str(result.inserted_id)}
                 })
-            
+
             if notifications:
                 notifications_collection.insert_many(notifications)
-            
-            flash(f"Job published! Notifications sent to {len(notifications)} eligible students.", "success")
+
+            flash(f"Job published for {audience_text}! Notifications sent to {len(notifications)} matching students.", "success")
             _notify_users_by_email(
                 user_ids=[s['user_id'] for s in students],
                 subject=f"New Placement Drive: {company} - {role_name}",
                 headline=f"New Recruitment Drive: {company}",
                 body_lines=[
-                    f"Role: {role_name}",
+                    f"Role: {role_name} | Audience: {audience_text}",
                     f"Package / CTC: {package or 'As per company norms'} | Eligibility CGPA: {min_cgpa}+",
-                    "You match the eligibility criteria for this drive. Log in to review details and apply before the deadline.",
+                    "Sign in to review full details, eligibility status, and apply before the deadline.",
                 ],
                 link_path='/student/jobs',
                 cta_label='View Drive & Apply',
-                badge_text='New Placement Drive',
+                badge_text=f"Placement Drive • {audience_text}",
                 badge_color='#2563eb',
                 use_bcc=True,
             )
@@ -2909,11 +3058,12 @@ def manage_admins():
     # Get all admin users
     admins = list(users_collection.find(
         {'role': 'admin'},
-        {'email': 1, 'admin_level': 1, 'created_at': 1, 'is_approved': 1}
+        {'email': 1, 'name': 1, 'full_name': 1, 'admin_level': 1, 'assigned_branch': 1, 'created_at': 1, 'is_approved': 1}
     ).sort('created_at', -1))
     
     for admin in admins:
         admin['_id'] = str(admin['_id'])
+        admin['assigned_branch'] = normalize_admin_assigned_branch(admin.get('assigned_branch'))
     
     # Separate pending and approved
     pending = [a for a in admins if not a.get('is_approved', False)]
@@ -2930,6 +3080,8 @@ def change_admin_level(admin_id):
         return redirect(url_for('admin_dashboard'))
     
     new_level = request.form.get('level')  # 'super_admin', 'admin', or 'faculty'
+    raw_assigned = request.form.get('assigned_branch', 'ALL')
+    assigned_branch = 'ALL' if new_level in ('super_admin', 'admin') else normalize_admin_assigned_branch(raw_assigned)
     
     if new_level not in ['super_admin', 'admin', 'faculty']:
         flash("Invalid admin level", "error")
@@ -2938,9 +3090,10 @@ def change_admin_level(admin_id):
     try:
         users_collection.update_one(
             {'_id': ObjectId(admin_id)},
-            {'$set': {'admin_level': new_level}}
+            {'$set': {'admin_level': new_level, 'assigned_branch': assigned_branch}}
         )
-        flash(f"Admin level changed to {new_level}", "success")
+        branch_msg = f" (Managed Branch: {assigned_branch})" if new_level == 'faculty' else " (All Branches)"
+        flash(f"Staff access updated to {new_level}{branch_msg}", "success")
     except Exception as e:
         flash(f"Error: {e}", "error")
     
@@ -3116,22 +3269,125 @@ def manage_jobs():
     # Auto-expire jobs and process placed student transitions before listing
     auto_expire_jobs()
     check_and_process_placed_student_exits()
-    jobs = list(jobs_collection.find().sort('created_at', -1))
-    
+    branch_ctx = _get_admin_branch_context()
+    active_branch = branch_ctx['active_branch']
+    job_filter = target_branch_item_query(active_branch)
+
+    jobs = _enrich_jobs_applicant_counts(list(jobs_collection.find(job_filter).sort('created_at', -1)))
+
     # Prepare jobs for both display (datetimes) and JSON (strings)
     for job in jobs:
-        # Create a safe copy for JSON serialization
         job_safe = job.copy()
         for key, value in job_safe.items():
             if isinstance(value, ObjectId):
                 job_safe[key] = str(value)
             elif isinstance(value, datetime.datetime):
                 job_safe[key] = value.isoformat()
-        
-        # Attach the safe dictionary to the job object for the template to use
         job['safe_data'] = job_safe
 
-    return render_template('admin/manage_jobs.html', jobs=jobs)
+    return render_template('admin/manage_jobs.html', jobs=jobs, branch_ctx=branch_ctx, active_branch=active_branch)
+
+
+@app.route('/api/admin/parse-jd', methods=['POST'])
+@login_required(role='admin')
+def api_parse_company_jd():
+    """Auto-extract structured recruitment fields from an uploaded .docx or .pdf JD."""
+    if session.get('admin_level') not in ('super_admin', 'admin', 'faculty'):
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    jd_file = request.files.get('jd_file')
+    if not jd_file or not jd_file.filename:
+        return jsonify({'success': False, 'error': 'Please choose a .docx or .pdf JD file.'}), 400
+    try:
+        raw_bytes = jd_file.read()
+        parsed = parse_company_jd_bytes(raw_bytes, jd_file.filename)
+        return jsonify({'success': True, 'data': parsed})
+    except ValueError as ve:
+        return jsonify({'success': False, 'error': str(ve)}), 400
+    except Exception as exc:
+        app.logger.warning(f"JD parse warning: {exc}")
+        return jsonify({'success': False, 'error': 'Unable to parse JD document. Please verify the file.'}), 400
+
+
+@app.route('/api/admin/jobs/<job_id>/applicants')
+@login_required(role='admin')
+def api_job_applicants(job_id):
+    """Return live branch-grouped applicant list and summary for a drive (zero Excel download needed)."""
+    try:
+        job_oid = ObjectId(job_id)
+    except Exception:
+        return jsonify({'success': False, 'error': 'Invalid drive ID'}), 400
+
+    job = jobs_collection.find_one({'_id': job_oid})
+    if not job:
+        return jsonify({'success': False, 'error': 'Drive not found'}), 404
+
+    branch_ctx = _get_admin_branch_context()
+    branch_filter = request.args.get('branch')
+    active_branch = normalize_admin_assigned_branch(branch_filter) if branch_filter else branch_ctx['active_branch']
+    if branch_ctx['locked_branch']:
+        active_branch = branch_ctx['assigned_branch']
+
+    pipeline = [
+        {'$match': {'job_id': job_oid}},
+        {'$addFields': {'_sort_ts': {'$ifNull': ['$applied_at', {'$toDate': '$_id'}]}}},
+        {'$sort': {'_sort_ts': -1, '_id': -1}},
+        {'$lookup': {'from': 'students', 'localField': 'student_id', 'foreignField': 'user_id', 'as': 'student_info'}},
+        {'$lookup': {'from': 'users', 'localField': 'student_id', 'foreignField': '_id', 'as': 'user_info'}},
+        {'$unwind': {'path': '$student_info', 'preserveNullAndEmptyArrays': True}},
+        {'$unwind': {'path': '$user_info', 'preserveNullAndEmptyArrays': True}},
+    ]
+    rows = list(applications_collection.aggregate(pipeline))
+    rows = enrich_application_timestamps(rows)
+
+    applicants = []
+    counts = {'total': 0, 'mba': 0, 'mca': 0, 'shortlisted': 0, 'selected': 0}
+
+    for r in rows:
+        st = r.get('student_info') or {}
+        usr = r.get('user_info') or {}
+        raw_b = st.get('branch') or r.get('branch') or ''
+        norm_b = normalize_branch_code(raw_b) or (raw_b or 'N/A')
+        if active_branch in SUPPORTED_BRANCHES and norm_b != active_branch:
+            continue
+
+        status_val = r.get('status') or 'Applied'
+        counts['total'] += 1
+        if norm_b == 'MBA':
+            counts['mba'] += 1
+        elif norm_b == 'MCA':
+            counts['mca'] += 1
+        if status_val in ('Shortlisted', 'Aptitude', 'GD', 'Technical_R1', 'Technical_R2', 'Interview', 'HR_Interview'):
+            counts['shortlisted'] += 1
+        if status_val == 'Selected':
+            counts['selected'] += 1
+
+        resume_oid = r.get('resume_file_id') or st.get('resume_file_id')
+        applicants.append({
+            '_id': str(r['_id']),
+            'student_user_id': str(r.get('student_id') or ''),
+            'student_id': st.get('student_id') or r.get('uucms_id') or r.get('roll_no') or 'N/A',
+            'name': st.get('name') or r.get('student_name') or usr.get('name') or 'Candidate',
+            'email': usr.get('email') or st.get('contact_email') or r.get('student_email') or 'N/A',
+            'phone': st.get('phone') or r.get('student_phone') or 'N/A',
+            'branch': norm_b,
+            'cgpa': st.get('cgpa') if st.get('cgpa') is not None else r.get('cgpa', 'N/A'),
+            'status': status_val,
+            'applied_at': r.get('applied_at_display') or 'Recently',
+            'resume_url': url_for('file_serving.view_file_inline', file_id=str(resume_oid)) if resume_oid else '',
+        })
+
+    return jsonify({
+        'success': True,
+        'job': {
+            '_id': str(job['_id']),
+            'company_name': job.get('company_name', ''),
+            'role': job.get('role', ''),
+            'audience_label': format_branch_audience_label(job.get('target_branches')),
+            'min_cgpa': job.get('min_cgpa', 0),
+        },
+        'summary': counts,
+        'applicants': applicants,
+    })
 
 @app.route('/admin/jobs/delete/<job_id>', methods=['POST'])
 @login_required(role='admin')
@@ -3179,14 +3435,16 @@ def publish_job(job_id):
             }}
         )
         
-        # Send notifications
-        students = list(students_collection.find({}, {'user_id': 1}))
+        # Send notifications to targeted branches
+        target_branches = parse_target_branches(job.get('target_branches'))
+        audience_text = format_branch_audience_label(target_branches)
+        students = _query_students_by_target_branches(target_branches, min_cgpa=0.0)
         notifications = []
         for s in students:
             notifications.append({
                 'user_id': s['user_id'],
                 'title': f"New Job: {job.get('company_name')}",
-                'message': f"Position '{job.get('role')}' is now open for applications.",
+                'message': f"Position '{job.get('role')}' ({audience_text}) is now open for applications.",
                 'link': '/student/jobs',
                 'is_read': False,
                 'created_at': datetime.datetime.now(),
@@ -3199,13 +3457,13 @@ def publish_job(job_id):
                 subject=f"New Placement Drive: {job.get('company_name')} - {job.get('role')}",
                 headline=f"Drive Published: {job.get('company_name')}",
                 body_lines=[
-                    f"Role: {job.get('role')}",
+                    f"Role: {job.get('role')} | Audience: {audience_text}",
                     f"Application Deadline: {new_expiry.strftime('%d %b %Y')}",
                     "Sign in to review eligibility criteria and submit your application.",
                 ],
                 link_path='/student/jobs',
                 cta_label='View Drive & Apply',
-                badge_text='Recruitment Drive Open',
+                badge_text=f"Recruitment Drive • {audience_text}",
                 badge_color='#2563eb',
                 use_bcc=True,
             )
@@ -3292,6 +3550,14 @@ def add_announcement():
         
         url = request.form.get('url', '').strip()
 
+        branch_ctx = _get_admin_branch_context()
+        if branch_ctx['locked_branch'] and session.get('admin_level') == 'faculty':
+            target_branches = [branch_ctx['assigned_branch']]
+        else:
+            raw_targets = request.form.getlist('target_branches')
+            target_branches = parse_target_branches(raw_targets, fallback_branch='ALL')
+        audience_text = format_branch_audience_label(target_branches)
+
         ann = {
             'title': title,
             'content': content,
@@ -3301,19 +3567,21 @@ def add_announcement():
             'created_by_id': ObjectId(session['user_id']),
             'author_role': session.get('admin_level'),
             'status': 'published' if action == 'publish' else 'draft',
-            'target_all_students': target_all_students,
+            'target_all_students': (set(target_branches) == set(SUPPORTED_BRANCHES)),
+            'target_branches': target_branches,
+            'notify_students': target_all_students or True,
             'attachment_id': attachment_id,
             'external_url': url,
             'created_at': datetime.datetime.now(),
             'updated_at': datetime.datetime.now(),
-            'published_at': published_at,
+            'published_at': datetime.datetime.now() if action == 'publish' else None,
             'expires_at': expires_at
         }
 
         res = announcements_collection.insert_one(ann)
 
-        if action == 'publish' and target_all_students:
-            students = list(students_collection.find({}, {'user_id': 1, 'name': 1}))
+        if action == 'publish' and (target_all_students or request.form.getlist('target_branches')):
+            students = _query_students_by_target_branches(target_branches, min_cgpa=0.0)
             notifications = []
             priority_icon = '🚨' if priority == 'urgent' else '⚠️' if priority == 'high' else '📢'
             for s in students:
@@ -3333,16 +3601,16 @@ def add_announcement():
                     user_ids=[s['user_id'] for s in students],
                     subject=f"CBS Circular ({category}): {title}",
                     headline=f"{category}: {title}",
-                    body_lines=[content],
+                    body_lines=[f"Audience: {audience_text}", content],
                     link_path='/student/announcements',
                     cta_label='Read Full Circular',
-                    badge_text=f"Notice Board • {priority.title()}",
+                    badge_text=f"Notice Board • {audience_text}",
                     badge_color='#dc2626' if priority == 'urgent' else '#2563eb',
                     use_bcc=True,
                 )
-            flash("Announcement published successfully! Notifications sent to all students.", "success")
+            flash(f"Notice published for {audience_text}! Notifications sent to {len(notifications)} matching students.", "success")
         else:
-            flash("Announcement saved successfully." if action == 'draft' else "Announcement published.", "success")
+            flash("Notice saved successfully." if action == 'draft' else f"Notice published for {audience_text}.", "success")
 
         return redirect(url_for('manage_announcements'))
 
@@ -3407,6 +3675,18 @@ def edit_job(job_id):
         url = request.form.get('url', '').strip()
 
         # Drive-Specific Custom Candidate Application Requirements
+        branch_ctx = _get_admin_branch_context()
+        if branch_ctx['locked_branch'] and admin_level == 'faculty':
+            target_branches = [branch_ctx['assigned_branch']]
+        elif request.form.getlist('target_branches'):
+            target_branches = parse_target_branches(request.form.getlist('target_branches'), fallback_branch='ALL')
+        else:
+            target_branches = parse_target_branches(job_obj.get('target_branches'))
+
+        cgpa_policy = (request.form.get('cgpa_policy') or job_obj.get('cgpa_policy') or 'block_with_alert').strip()
+        if cgpa_policy not in ('block_with_alert', 'soft_alert_allow'):
+            cgpa_policy = 'block_with_alert'
+
         custom_requirements = {
             'require_github': bool(request.form.get('require_github')),
             'require_linkedin': bool(request.form.get('require_linkedin')),
@@ -3423,6 +3703,8 @@ def edit_job(job_id):
             'location': location,
             'employment_type': employment_type,
             'min_cgpa': min_cgpa,
+            'cgpa_policy': cgpa_policy,
+            'target_branches': target_branches,
             'drive_date': drive_date,
             'expires_at': expires_at,
             'attachment_id': attachment_id,
@@ -3440,13 +3722,14 @@ def edit_job(job_id):
 
         # Notify on publish
         if publish_action:
-            students = list(students_collection.find({}, {'user_id': 1}))
+            students = _query_students_by_target_branches(target_branches, min_cgpa=0.0)
+            audience_text = format_branch_audience_label(target_branches)
             notifications = []
             for s in students:
                 notifications.append({
                     'user_id': s['user_id'],
                     'title': f"Updated Job: {update_doc['company_name']}",
-                    'message': f"Position '{update_doc['role']}' has been published/updated.",
+                    'message': f"Position '{update_doc['role']}' ({audience_text}) has been published/updated.",
                     'link': '/student/jobs',
                     'is_read': False,
                     'created_at': datetime.datetime.now(),
@@ -3459,12 +3742,12 @@ def edit_job(job_id):
                     subject=f"Drive Update: {update_doc['company_name']} - {update_doc['role']}",
                     headline=f"Updated Recruitment Drive: {update_doc['company_name']}",
                     body_lines=[
-                        f"Role: {update_doc['role']}",
+                        f"Role: {update_doc['role']} | Audience: {audience_text}",
                         "The placement office published/updated details for this drive. Check the portal for latest instructions.",
                     ],
                     link_path='/student/jobs',
                     cta_label='Check Updated Drive',
-                    badge_text='Drive Update',
+                    badge_text=f"Drive Update • {audience_text}",
                     badge_color='#2563eb',
                     use_bcc=True,
                 )
@@ -3528,12 +3811,18 @@ def enrich_announcements_attachments(announcements_list):
 @app.route('/admin/announcements/manage')
 @login_required(role='admin')
 def manage_announcements():
-    announcements = list(announcements_collection.find().sort('created_at', -1))
+    branch_ctx = _get_admin_branch_context()
+    active_branch = branch_ctx['active_branch']
+    ann_filter = target_branch_item_query(active_branch)
+
+    announcements = list(announcements_collection.find(ann_filter).sort('created_at', -1))
     enrich_announcements_attachments(announcements)
-    
+
     # Prepare for both display and JSON
     announcements_data = []
     for ann in announcements:
+        ann['target_branches'] = parse_target_branches(ann.get('target_branches'))
+        ann['audience_label'] = format_branch_audience_label(ann['target_branches'])
         ann_safe = ann.copy()
         for key, value in ann_safe.items():
             if isinstance(value, ObjectId):
@@ -3542,8 +3831,14 @@ def manage_announcements():
                 ann_safe[key] = value.isoformat()
         ann['safe_data'] = ann_safe
         announcements_data.append(ann_safe)
-        
-    return render_template('admin/manage_announcements.html', announcements=announcements, announcements_data=announcements_data)
+
+    return render_template(
+        'admin/manage_announcements.html',
+        announcements=announcements,
+        announcements_data=announcements_data,
+        branch_ctx=branch_ctx,
+        active_branch=active_branch,
+    )
 
 @app.route('/admin/announcements/delete/<ann_id>', methods=['POST'])
 @login_required(role='admin')
@@ -3602,12 +3897,22 @@ def edit_announcement(ann_id):
         
         url = request.form.get('url', '').strip() or ann.get('external_url', '')
 
+        branch_ctx = _get_admin_branch_context()
+        if branch_ctx['locked_branch'] and session.get('admin_level') == 'faculty':
+            target_branches = [branch_ctx['assigned_branch']]
+        elif request.form.getlist('target_branches'):
+            target_branches = parse_target_branches(request.form.getlist('target_branches'), fallback_branch='ALL')
+        else:
+            target_branches = parse_target_branches(ann.get('target_branches'))
+        audience_text = format_branch_audience_label(target_branches)
+
         update_doc = {
             'title': title,
             'content': content,
             'category': category,
             'priority': priority,
-            'target_all_students': target_all_students,
+            'target_all_students': (set(target_branches) == set(SUPPORTED_BRANCHES)),
+            'target_branches': target_branches,
             'expires_at': expires_at,
             'attachment_id': attachment_id,
             'external_url': url,
@@ -3618,9 +3923,8 @@ def edit_announcement(ann_id):
         # If publishing for the first time
         if action == 'publish' and ann.get('status') != 'published':
             update_doc['published_at'] = datetime.datetime.now()
-            # Notify students
-            if target_all_students:
-                students = list(students_collection.find({}, {'user_id': 1}))
+            if target_all_students or request.form.getlist('target_branches'):
+                students = _query_students_by_target_branches(target_branches, min_cgpa=0.0)
                 notifications = []
                 priority_icon = '🚨' if priority == 'urgent' else '⚠️' if priority == 'high' else '📢'
                 for s in students:
@@ -3640,10 +3944,10 @@ def edit_announcement(ann_id):
                         user_ids=[s['user_id'] for s in students],
                         subject=f"Updated Circular ({category}): {title}",
                         headline=f"Updated Notice: {title}",
-                        body_lines=[content],
+                        body_lines=[f"Audience: {audience_text}", content],
                         link_path='/student/announcements',
                         cta_label='Read Updated Notice',
-                        badge_text=f"Notice Board • {priority.title()}",
+                        badge_text=f"Notice Board • {audience_text}",
                         badge_color='#dc2626' if priority == 'urgent' else '#2563eb',
                         use_bcc=True,
                     )
@@ -3680,9 +3984,11 @@ def publish_announcement(ann_id):
             }}
         )
         
-        # Send notifications
-        if ann.get('target_all_students', True):
-            students = list(students_collection.find({}, {'user_id': 1}))
+        # Send notifications to targeted branches
+        target_branches = parse_target_branches(ann.get('target_branches'))
+        audience_text = format_branch_audience_label(target_branches)
+        if ann.get('notify_students', True) and (ann.get('target_all_students', True) or ann.get('target_branches')):
+            students = _query_students_by_target_branches(target_branches, min_cgpa=0.0)
             notifications = []
             category = ann.get('category', 'General')
             priority = ann.get('priority', 'normal')
@@ -3704,10 +4010,10 @@ def publish_announcement(ann_id):
                     user_ids=[s['user_id'] for s in students],
                     subject=f"CBS Circular ({category}): {ann['title']}",
                     headline=f"{category}: {ann['title']}",
-                    body_lines=[ann.get('content', '')],
+                    body_lines=[f"Audience: {audience_text}", ann.get('content', '')],
                     link_path='/student/announcements',
                     cta_label='Read Full Circular',
-                    badge_text=f"Notice Board • {priority.title()}",
+                    badge_text=f"Notice Board • {audience_text}",
                     badge_color='#dc2626' if priority == 'urgent' else '#2563eb',
                     use_bcc=True,
                 )
@@ -3755,9 +4061,16 @@ def mark_all_read():
 @app.route('/student/announcements')
 @login_required(role='student')
 def student_announcements():
-    announcements = list(announcements_collection.find({'status': 'published'}).sort('created_at', -1))
+    student = students_collection.find_one({'user_id': ObjectId(session['user_id'])})
+    user = users_collection.find_one({'_id': ObjectId(session['user_id'])})
+    student_branch = _get_student_branch(student, user)
+    all_anns = list(announcements_collection.find({'status': 'published'}).sort('created_at', -1))
+    announcements = [a for a in all_anns if is_visible_to_branch(a, student_branch)]
+    for ann in announcements:
+        ann['target_branches'] = parse_target_branches(ann.get('target_branches'))
+        ann['audience_label'] = format_branch_audience_label(ann['target_branches'])
     enrich_announcements_attachments(announcements)
-    return render_template('student/announcements.html', announcements=announcements)
+    return render_template('student/announcements.html', announcements=announcements, student_branch=student_branch)
 
 @app.route('/student/jobs/<job_id>/apply', methods=['POST'])
 @login_required(role='student')
@@ -3801,10 +4114,23 @@ def apply_job(job_id):
         # Get Student Details for Snapshot
         student = students_collection.find_one({'user_id': user_id})
         user = users_collection.find_one({'_id': user_id})
-        
+
         if not student or not user:
             flash("Error retrieving profile data.", "error")
             return redirect(url_for('student_dashboard'))
+
+        # Branch Visibility & CGPA Cutoff Enforcement
+        student_branch = _get_student_branch(student, user)
+        if not is_visible_to_branch(job, student_branch):
+            flash("Branch Eligibility Restriction: This recruitment drive is open only to targeted department(s).", "warning")
+            return redirect(url_for('student_jobs'))
+
+        job_min_cgpa = float(job.get('min_cgpa') or 0.0)
+        stud_cgpa = float(student.get('cgpa') or 0.0)
+        cgpa_policy = job.get('cgpa_policy') or 'block_with_alert'
+        if job_min_cgpa > 0 and stud_cgpa < job_min_cgpa and cgpa_policy != 'soft_alert_allow':
+            flash(f"Low CGPA Alert: Minimum {job_min_cgpa} CGPA is required for {job.get('company_name', 'this drive')} (your CGPA: {stud_cgpa}).", "warning")
+            return redirect(url_for('student_jobs'))
             
         # Multiple Application Detection
         active_applications_count = applications_collection.count_documents({
@@ -4252,11 +4578,19 @@ def view_applications():
              app['user_info'] = {'email': app.get('student_email', 'N/A')}
     
     # Calculate multiple applications per student across all drives & enrich exact date+time
+    branch_ctx = _get_admin_branch_context()
+    active_branch = branch_ctx['active_branch']
+    if active_branch in SUPPORTED_BRANCHES:
+        applications = [
+            a for a in applications
+            if normalize_branch_code((a.get('student_info') or {}).get('branch') or a.get('branch')) == active_branch
+        ]
+
     applications = _enrich_multiple_applications(applications)
     applications = enrich_application_timestamps(applications)
     applications.sort(key=lambda a: a.get('applied_ts', 0.0), reverse=True)
-    
-    return render_template('admin/applications.html', applications=applications)
+
+    return render_template('admin/applications.html', applications=applications, branch_ctx=branch_ctx, active_branch=active_branch)
 
 
 def _enrich_multiple_applications(apps):
@@ -4553,6 +4887,8 @@ def update_application_status(app_id):
         )
 
     flash(f"Status updated to '{new_status}' successfully", "success")
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.accept_mimetypes.best == 'application/json':
+        return jsonify({'success': True, 'status': new_status, 'app_id': str(app_id)})
     return redirect(request.referrer or url_for('view_applications'))
 
 @app.route('/admin/applications/batch-status-update', methods=['POST'])
@@ -4975,22 +5311,32 @@ def student_dashboard():
         sort=[('login_time', -1)]
     )
     
-    # Recent jobs (published ones) - Smart Filter by CGPA
-    student_cgpa = student.get('cgpa', 0.0)
-    recent_jobs = list(jobs_collection.find({
-        'status': 'published',
-        'min_cgpa': {'$lte': student_cgpa}
-    }).sort('published_at', -1).limit(5))
-    
-    # Upcoming drives (jobs with future drive_date)
+    student_branch = _get_student_branch(student, user)
+    student_cgpa = float(student.get('cgpa') or 0.0)
+
+    # Recent jobs (branch-filtered, show low-CGPA drives cleanly with alert tag)
+    branch_job_q = target_branch_item_query(student_branch) if student_branch in SUPPORTED_BRANCHES else {}
+    recent_q = {'status': 'published'}
+    if branch_job_q:
+        recent_q.update(branch_job_q)
+    recent_jobs = list(jobs_collection.find(recent_q).sort('published_at', -1).limit(6))
+    for rj in recent_jobs:
+        rj['target_branches'] = parse_target_branches(rj.get('target_branches'))
+        rj['audience_label'] = format_branch_audience_label(rj['target_branches'])
+        rj['low_cgpa_alert'] = bool(float(rj.get('min_cgpa') or 0) > 0 and student_cgpa < float(rj.get('min_cgpa') or 0))
+
+    # Upcoming drives (branch-filtered future drives)
     now = datetime.datetime.now()
-    upcoming_drives = list(jobs_collection.find({
-        'status': 'published',
-        'drive_date': {'$gte': now}
-    }).sort('drive_date', 1).limit(5))
-    
-    # Announcements
-    announcements = list(announcements_collection.find({'status': 'published'}).sort('created_at', -1).limit(5))
+    up_q = {'status': 'published', 'drive_date': {'$gte': now}}
+    if branch_job_q:
+        up_q.update(branch_job_q)
+    upcoming_drives = list(jobs_collection.find(up_q).sort('drive_date', 1).limit(5))
+
+    # Branch-filtered Notices
+    ann_q = {'status': 'published'}
+    if branch_job_q:
+        ann_q.update(branch_job_q)
+    announcements = list(announcements_collection.find(ann_q).sort('created_at', -1).limit(5))
     
     # My Applications with detailed info
     pipeline = [
@@ -5031,6 +5377,7 @@ def student_dashboard():
     
     return render_template('student/dashboard.html', 
                          student=student, 
+                         student_branch=student_branch,
                          recent_jobs=recent_jobs, 
                          announcements=announcements,
                          my_applications=my_applications,
@@ -5057,10 +5404,12 @@ def student_profile():
 def student_jobs():
     run_portal_periodic_maintenance()
     student = students_collection.find_one({'user_id': ObjectId(session['user_id'])})
-    
+    user = users_collection.find_one({'_id': ObjectId(session['user_id'])})
+    student_branch = _get_student_branch(student, user)
+
     now = datetime.datetime.now()
     two_days_ago = now - datetime.timedelta(days=2)
-    
+
     # My Applications to check status
     my_applications = list(applications_collection.find({'student_id': ObjectId(session['user_id'])}))
     applied_job_ids = [str(app['job_id']) for app in my_applications]
@@ -5083,18 +5432,24 @@ def student_jobs():
             }
         ]
     }
-    all_jobs = list(jobs_collection.find(drive_filter).sort('created_at', -1))
+    raw_jobs = list(jobs_collection.find(drive_filter).sort('created_at', -1))
+    all_jobs = [
+        job for job in raw_jobs
+        if is_visible_to_branch(job, student_branch) or str(job.get('_id')) in applied_job_ids
+    ]
 
-    # Calculate predictive match scores
-    if student:
-        for job in all_jobs:
+    # Calculate predictive match scores and annotate branch/CGPA policy metadata
+    for job in all_jobs:
+        job['target_branches'] = parse_target_branches(job.get('target_branches'))
+        job['audience_label'] = format_branch_audience_label(job['target_branches'])
+        job['cgpa_policy'] = job.get('cgpa_policy') or 'block_with_alert'
+        if student:
             cgpa_factor = (student.get('cgpa', 0) / 10.0) * 100 if student.get('cgpa') else 0
-            # Simulated bonus for IT/CSE branch alignment
             branch = student.get('branch', '') or ''
-            branch_bonus = 15 if branch.lower() in job.get('role', '').lower() or branch.lower() == 'cse' else 5
+            branch_bonus = 15 if (student_branch in job['target_branches'] or branch.lower() in job.get('role', '').lower()) else 5
             job['match_score'] = min(100, round(cgpa_factor * 0.8 + branch_bonus))
-    
-    return render_template('student/jobs.html', student=student, jobs=all_jobs, applied_job_ids_str=applied_job_ids_str)
+
+    return render_template('student/jobs.html', student=student, student_branch=student_branch, jobs=all_jobs, applied_job_ids_str=applied_job_ids_str)
 
 
 
@@ -5461,8 +5816,10 @@ def admin_student_placement_reinstate(user_id):
 @app.route('/admin/all-students')
 @login_required(role='admin')
 def all_students_list():
-    """Display all students in a table with View and Placement Exit actions."""
+    """Display all students in a table with branch scoping and View / Placement Exit actions."""
     check_and_process_placed_student_exits()
+    branch_ctx = _get_admin_branch_context()
+    active_branch = branch_ctx['active_branch']
     pipeline = [
         {'$match': {'role': 'student'}},
         {'$lookup': {
@@ -5474,8 +5831,19 @@ def all_students_list():
         {'$unwind': {'path': '$student_info', 'preserveNullAndEmptyArrays': True}},
         {'$sort': {'created_at': -1}}
     ]
-    students = list(users_collection.aggregate(pipeline))
-    return render_template('admin/all_students.html', students=students)
+    raw_students = list(users_collection.aggregate(pipeline))
+    if active_branch in SUPPORTED_BRANCHES:
+        students = [
+            u for u in raw_students
+            if normalize_branch_code(
+                (u.get('student_info') or {}).get('branch') or u.get('branch'),
+                pg_degree=((u.get('student_info') or {}).get('academic', {}).get('pg', {}).get('degree') if isinstance((u.get('student_info') or {}).get('academic'), dict) else None),
+                pg_branch=((u.get('student_info') or {}).get('academic', {}).get('pg', {}).get('branch') if isinstance((u.get('student_info') or {}).get('academic'), dict) else None),
+            ) == active_branch
+        ]
+    else:
+        students = raw_students
+    return render_template('admin/all_students.html', students=students, branch_ctx=branch_ctx, active_branch=active_branch)
 
 @app.route('/favicon.ico')
 def favicon():

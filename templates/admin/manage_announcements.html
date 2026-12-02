@@ -433,6 +433,8 @@
     </div>
   </section>
 
+  {% include '_branch_switcher.html' %}
+
   <!-- ============================================================
        2. FILTER STATUS TABS
        ============================================================ -->
@@ -556,7 +558,7 @@
 
         <!-- Meta Footer -->
         <div class="notice-meta-footer">
-          <span>Target: <strong>{{ 'All Students' if ann.target_all_students else 'Targeted Batch' }}</strong></span>
+          <span>Audience: <strong style="color: var(--th-indigo);">{{ ann.audience_label or ('Both (MBA & MCA)' if ann.target_all_students else 'Targeted Batch') }}</strong></span>
           <span>Posted: <strong>{{ ann.created_at.strftime('%d %b %H:%M') if ann.created_at else 'Recent' }}</strong></span>
         </div>
       </div>
@@ -668,10 +670,37 @@
         </div>
       </div>
 
-      <div style="margin-bottom: 1.5rem;">
-        <label style="display: inline-flex; align-items: center; gap: 0.6rem; cursor: pointer; font-size: 0.88rem; font-weight: 600; color: var(--text-main);">
-          <input type="checkbox" name="target_all_students" id="target_all_students" checked style="width: 18px; height: 18px; accent-color: var(--th-indigo);" />
-          <span>Notify all registered student portals</span>
+      <div style="margin-bottom: 1.35rem; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 0.9rem 1rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.65rem;">
+          <label style="font-size: 0.82rem; font-weight: 800; color: var(--text-main); margin: 0;">
+            <i class="ph-bold ph-git-branch" style="color: var(--th-indigo);"></i> Target Department Visibility *
+          </label>
+          {% if not (branch_ctx is defined and branch_ctx.locked_branch) %}
+          <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+            <button type="button" onclick="setAnnBranches(['MBA','MCA'])" style="padding:0.2rem 0.55rem;font-size:0.72rem;font-weight:700;border-radius:9999px;border:1px solid var(--border);background:var(--surface);cursor:pointer;">Both</button>
+            <button type="button" onclick="setAnnBranches(['MBA'])" style="padding:0.2rem 0.55rem;font-size:0.72rem;font-weight:700;border-radius:9999px;border:1px solid var(--border);background:var(--surface);cursor:pointer;">MBA Only</button>
+            <button type="button" onclick="setAnnBranches(['MCA'])" style="padding:0.2rem 0.55rem;font-size:0.72rem;font-weight:700;border-radius:9999px;border:1px solid var(--border);background:var(--surface);cursor:pointer;">MCA Only</button>
+          </div>
+          {% endif %}
+        </div>
+        <div style="display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.55rem;">
+          {% if branch_ctx is defined and branch_ctx.locked_branch %}
+            <input type="hidden" name="target_branches" value="{{ active_branch }}" />
+            <span style="padding:0.3rem 0.75rem;border-radius:9999px;background:#e0e7ff;color:#3730a3;font-size:0.8rem;font-weight:700;">{{ active_branch }} Coordinator Scope</span>
+          {% else %}
+            <label style="display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; font-size: 0.86rem; font-weight: 700; color: var(--text-main);">
+              <input type="checkbox" name="target_branches" id="ann_branch_mba" value="MBA" checked style="width: 17px; height: 17px; accent-color: var(--th-indigo);" />
+              <span>MBA</span>
+            </label>
+            <label style="display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; font-size: 0.86rem; font-weight: 700; color: var(--text-main);">
+              <input type="checkbox" name="target_branches" id="ann_branch_mca" value="MCA" checked style="width: 17px; height: 17px; accent-color: var(--th-indigo);" />
+              <span>MCA</span>
+            </label>
+          {% endif %}
+        </div>
+        <label style="display: inline-flex; align-items: center; gap: 0.55rem; cursor: pointer; font-size: 0.8rem; font-weight: 600; color: var(--text-muted);">
+          <input type="checkbox" name="target_all_students" id="target_all_students" checked style="width: 16px; height: 16px; accent-color: var(--th-indigo);" />
+          <span>Send in-app &amp; email notification to selected branch portals</span>
         </label>
       </div>
 
@@ -691,6 +720,13 @@
   const data = JSON.parse(
     document.getElementById("announcements-data").textContent
   );
+
+  function setAnnBranches(arr) {
+    const mba = document.getElementById("ann_branch_mba");
+    const mca = document.getElementById("ann_branch_mca");
+    if (mba) mba.checked = arr.includes("MBA");
+    if (mca) mca.checked = arr.includes("MCA");
+  }
 
   function setAction(status) {
     document.getElementById("action").value = status;
@@ -712,11 +748,14 @@
       document.getElementById("url").value = item.external_url || "";
       document.getElementById("target_all_students").checked =
         item.target_all_students !== false;
+      setAnnBranches(item.target_branches || ["MBA", "MCA"]);
 
       form.action = `/admin/announcements/${item._id}/edit`;
     } else {
       title.textContent = "New Notice / Circular";
       form.reset();
+      document.getElementById("target_all_students").checked = true;
+      setAnnBranches(["MBA", "MCA"]);
       form.action = "{{ url_for('add_announcement') }}";
     }
 
