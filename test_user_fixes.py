@@ -733,14 +733,14 @@ class TestUserFixes(unittest.TestCase):
         r_launch = client.get('/pwa-launch')
         self.assertEqual(r_launch.status_code, 200)
         self.assertIn(b'CBS', r_launch.data)
-        self.assertIn(b'logo_crest.png', r_launch.data)
+        self.assertIn(b'cbs_official_seal.png', r_launch.data)
         self.assertIn(b'launch-track', r_launch.data)
 
         with open('static/js/sw.js', encoding='utf-8') as swf:
             sw = swf.read()
         self.assertIn('/pwa-launch', sw)
-        self.assertIn('/static/images/logo_crest.png', sw)
-        self.assertIn('cbs-3icell-v8', sw)
+        self.assertIn('/static/images/cbs_official_seal.png', sw)
+        self.assertIn('cbs-3icell-v9', sw)
 
         # 3. manifest.json served no-cache + base.html buffering overlay & pageshow cleanup
         r_man = client.get('/static/manifest.json')
@@ -1236,10 +1236,11 @@ class TestUserFixes(unittest.TestCase):
 
             # Zero MIME binary attachments; public HTTPS header logo + RFC headers used instead
             raw_mime = captured_batches[0].as_string()
+            html_payload = captured_batches[0].get_body(preferencelist=('html',)).get_content()
             self.assertNotIn('cid:cbs_portal_logo', raw_mime)
             self.assertNotIn('cbs-3icell-logo.png', raw_mime)
             self.assertNotIn('multipart/related', raw_mime)
-            self.assertIn('https://cbs.vercel.app/static/images/logo-192.png', raw_mime)
+            self.assertIn('https://cbs.vercel.app/static/images/cbs_official_seal.png', html_payload)
             self.assertTrue(captured_batches[0]['Date'])
             self.assertTrue(captured_batches[0]['Message-ID'])
             self.assertEqual(captured_batches[0]['Reply-To'], 'cbs3icell@gmail.com')
@@ -1249,12 +1250,13 @@ class TestUserFixes(unittest.TestCase):
             self.assertTrue(rec_ok)
             self.assertIsNone(rec_err)
             rec_mime = captured_batches[-1].as_string()
+            rec_html = captured_batches[-1].get_body(preferencelist=('html',)).get_content()
             self.assertNotIn('cid:cbs_portal_logo', rec_mime)
             self.assertNotIn('cbs-3icell-logo.png', rec_mime)
-            self.assertIn('https://cbs.vercel.app/static/images/logo-192.png', rec_mime)
+            self.assertIn('https://cbs.vercel.app/static/images/cbs_official_seal.png', rec_html)
             self.assertTrue(captured_batches[-1]['Message-ID'])
 
-            # Localhost URL must NOT emit broken localhost image link; falls back to HTML 3i crest
+            # Localhost URL must NOT emit broken localhost image link; falls back to HTML CBS crest
             local_ok, _ = send_portal_email(
                 to_emails=['stu0@cbs.edu'],
                 subject='Local Test',
@@ -1264,9 +1266,9 @@ class TestUserFixes(unittest.TestCase):
                 cta_url='http://127.0.0.1:5000/student/jobs',
             )
             self.assertTrue(local_ok)
-            local_mime = captured_batches[-1].as_string()
-            self.assertNotIn('127.0.0.1:5000/static/images/logo-192.png', local_mime)
-            self.assertIn('>3i</div>', local_mime)
+            local_html = captured_batches[-1].get_body(preferencelist=('html',)).get_content()
+            self.assertNotIn('127.0.0.1:5000/static/images/cbs_official_seal.png', local_html)
+            self.assertIn('>CBS</div>', local_html)
 
         # 3. Verify Signup -> Super Admin email & Approve -> Student email trigger end-to-end
         prev_testing = app_mod.app.config.get('TESTING')
@@ -1362,13 +1364,13 @@ class TestUserFixes(unittest.TestCase):
         self.assertTrue(os.path.isfile(seal_path), "cbs_official_seal.png must exist in static/images/")
 
         # Public & Auth pages showcase Official CBS Seal while keeping 3i-cell crest for Dashboard
-        for tpl in ('landing.html', 'base.html', 'login.html', 'signup.html', 'forgot_password.html', 'reset_password.html'):
+        for tpl in ('landing.html', 'base.html', 'login.html', 'signup.html', 'forgot_password.html', 'reset_password.html', 'pwa_launch.html'):
             with open(os.path.join('templates', tpl), 'r', encoding='utf-8') as f:
                 content = f.read()
             self.assertIn('cbs_official_seal.png', content, f"{tpl} must render Official CBS Seal")
         with open(os.path.join('templates', 'base.html'), 'r', encoding='utf-8') as f:
             base_html = f.read()
-        self.assertIn('logo_crest.png', base_html, "Logged-in dashboard sidebar/topbar must retain 3i-cell crest")
+        self.assertGreaterEqual(base_html.count('cbs_official_seal.png'), 4, "All navbar/sidebar/loader/mobile logo slots must use Official CBS Seal")
 
         with open(os.path.join('templates', 'login.html'), 'r', encoding='utf-8') as f:
             login_html = f.read()

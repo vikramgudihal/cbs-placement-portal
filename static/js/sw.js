@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cbs-3icell-v8';
+const CACHE_NAME = 'cbs-3icell-v9';
 const PRECACHE_ASSETS = [
     '/pwa-launch',
     '/',
@@ -8,6 +8,7 @@ const PRECACHE_ASSETS = [
     '/static/css/responsive-suite.css',
     '/static/js/main.js',
     '/static/js/offline-notifications.js',
+    '/static/images/cbs_official_seal.png',
     '/static/images/logo_crest.png',
     '/static/images/logo1.png',
     '/static/images/logo-192.png',
@@ -129,8 +130,8 @@ self.addEventListener('push', (event) => {
     let payload = {
         title: 'CBS Placement Cell (3i-cell)',
         body: 'New verified placement circular or opportunity released.',
-        icon: '/static/images/logo-192.png',
-        badge: '/static/images/logo_crest.png',
+        icon: '/static/images/cbs_official_seal.png',
+        badge: '/static/images/logo-192.png',
         url: '/'
     };
 
@@ -144,8 +145,8 @@ self.addEventListener('push', (event) => {
 
     const options = {
         body: payload.body,
-        icon: payload.icon || '/static/images/logo-192.png',
-        badge: payload.badge || '/static/images/logo_crest.png',
+        icon: payload.icon || '/static/images/cbs_official_seal.png',
+        badge: payload.badge || '/static/images/logo-192.png',
         vibrate: [100, 50, 100],
         data: {
             url: payload.url || '/'

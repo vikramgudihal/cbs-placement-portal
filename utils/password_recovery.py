@@ -120,7 +120,7 @@ def _resolve_public_logo_url(reference_url=None):
         host = (parsed.hostname or "").lower()
         if not host or host in {"localhost", "127.0.0.1", "0.0.0.0", "::1"} or host.endswith(".local"):
             continue
-        return f"https://{parsed.netloc}/static/images/logo-192.png"
+        return f"https://{parsed.netloc}/static/images/cbs_official_seal.png"
     return None
 
 
@@ -145,19 +145,19 @@ def _build_email_header_html(badge_text, headline, badge_color="#2563eb", logo_u
     if logo_url:
         safe_logo_url = html.escape(str(logo_url), quote=True)
         crest_inner = (
-            f'<img src="{safe_logo_url}" alt="3i" width="40" height="40" '
-            'style="display: block; width: 40px; height: 40px; border: 0; border-radius: 8px; margin: 0 auto;" />'
+            f'<img src="{safe_logo_url}" alt="CBS" width="42" height="42" '
+            'style="display: block; width: 42px; height: 42px; border: 0; border-radius: 50%; margin: 0 auto;" />'
         )
     else:
         crest_inner = (
-            '<div style="width: 40px; height: 40px; line-height: 40px; text-align: center; '
-            'font-size: 16px; font-weight: 900; color: #1d4ed8; font-family: Arial, sans-serif; '
-            'letter-spacing: -0.5px;">3i</div>'
+            '<div style="width: 42px; height: 42px; line-height: 42px; text-align: center; '
+            'font-size: 13px; font-weight: 900; color: #1d4ed8; font-family: Arial, sans-serif; '
+            'letter-spacing: -0.3px;">CBS</div>'
         )
     logo_cell = (
         '<td style="width: 58px; vertical-align: middle; padding-right: 12px;">'
-        '<div style="width: 48px; height: 48px; background-color: #ffffff; border-radius: 12px; '
-        'padding: 4px; box-sizing: border-box; text-align: center; border: 1px solid #dbeafe;">'
+        '<div style="width: 48px; height: 48px; background-color: #ffffff; border-radius: 50%; '
+        'padding: 3px; box-sizing: border-box; text-align: center; border: 1px solid #dbeafe;">'
         f"{crest_inner}"
         "</div></td>"
     )
