@@ -284,30 +284,29 @@ class TestNewSecurityAndFeatures(unittest.TestCase):
         }).inserted_id
 
         applications_collection.delete_many({'student_id': user['_id'], 'job_id': job_id})
+        try:
+            with self.client.session_transaction() as sess:
+                sess['user_id'] = str(user['_id'])
+                sess['role'] = 'student'
+                sess['profile_completed'] = True
 
-        with self.client.session_transaction() as sess:
-            sess['user_id'] = str(user['_id'])
-            sess['role'] = 'student'
-            sess['profile_completed'] = True
+            custom_pdf = io.BytesIO(b'%PDF-1.4 Tailored Resume for Custom CV Tech Corp...')
+            res = self.client.post(f'/student/jobs/{job_id}/apply', data={
+                'resume_choice': 'custom',
+                'custom_resume': (custom_pdf, 'tailored_google_cv.pdf')
+            }, follow_redirects=True)
 
-        custom_pdf = io.BytesIO(b'%PDF-1.4 Tailored Resume for Custom CV Tech Corp...')
-        res = self.client.post(f'/student/jobs/{job_id}/apply', data={
-            'resume_choice': 'custom',
-            'custom_resume': (custom_pdf, 'tailored_google_cv.pdf')
-        }, follow_redirects=True)
+            self.assertIn(b'Application submitted successfully', res.data)
 
-        self.assertIn(b'Application submitted successfully', res.data)
-
-        app_rec = applications_collection.find_one({'student_id': user['_id'], 'job_id': job_id})
-        self.assertIsNotNone(app_rec)
-        self.assertTrue(app_rec.get('is_custom_resume'))
-        self.assertEqual(app_rec.get('custom_resume_filename'), 'tailored_google_cv.pdf')
-        self.assertIsNotNone(app_rec.get('resume_file_id'))
-        print("[PASS] Tailored drive-specific resume upload and storage verified.")
-
-        # Cleanup
-        jobs_collection.delete_one({'_id': job_id})
-        applications_collection.delete_many({'job_id': job_id})
+            app_rec = applications_collection.find_one({'student_id': user['_id'], 'job_id': job_id})
+            self.assertIsNotNone(app_rec)
+            self.assertTrue(app_rec.get('is_custom_resume'))
+            self.assertEqual(app_rec.get('custom_resume_filename'), 'tailored_google_cv.pdf')
+            self.assertIsNotNone(app_rec.get('resume_file_id'))
+            print("[PASS] Tailored drive-specific resume upload and storage verified.")
+        finally:
+            jobs_collection.delete_one({'_id': job_id})
+            applications_collection.delete_many({'job_id': job_id})
 
 if __name__ == '__main__':
     unittest.main()

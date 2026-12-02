@@ -1,5 +1,5 @@
 <!-- Live On-Screen Drive Applicants Modal (No Excel Download Required) -->
-<div id="liveApplicantsModal" class="modal-overlay" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.68); backdrop-filter: blur(5px); z-index: 9999; align-items: center; justify-content: center; padding: 1rem; box-sizing: border-box;">
+<div id="liveApplicantsModal" class="modal-overlay" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.68); backdrop-filter: blur(5px); z-index: 35000; align-items: center; justify-content: center; padding: 1rem; box-sizing: border-box;">
   <div style="background: var(--surface, #ffffff); width: 100%; max-width: 960px; max-height: 90vh; border-radius: 20px; border: 1px solid var(--border); box-shadow: 0 25px 60px rgba(15, 23, 42, 0.35); display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;">
     <!-- Header -->
     <div style="padding: 1.15rem 1.4rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; background: linear-gradient(135deg, #0f172a, #1e3a8a); color: #ffffff;">
@@ -114,6 +114,7 @@
     const bodyEl = document.getElementById('liveAppTableBody');
     const excelEl = document.getElementById('liveAppExcelLink');
 
+    modal.classList.add('active');
     modal.style.display = 'flex';
     document.body.style.overflow = 'hidden';
     titleEl.textContent = 'Loading applicants...';
@@ -218,7 +219,11 @@
   }
 
   function closeLiveApplicantsModal() {
-    document.getElementById('liveApplicantsModal').style.display = 'none';
+    const modal = document.getElementById('liveApplicantsModal');
+    if (modal) {
+      modal.classList.remove('active');
+      modal.style.display = 'none';
+    }
     document.body.style.overflow = '';
   }
 

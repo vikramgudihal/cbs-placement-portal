@@ -92,11 +92,15 @@ img, video, iframe, canvas {
 }
 
 .table-responsive > table,
-.tpo-table,
 .custom-table,
 .table {
   width: 100% !important;
   min-width: 600px; /* Keep minimum width so columns don't crunch on small screens */
+}
+
+.tpo-table {
+  width: 100% !important;
+  min-width: 0 !important;
 }
 
 /* ── 2. MOBILE TOPBAR & NAVBAR ──────────────────────────────── */
@@ -1685,4 +1689,69 @@ table th, table td {
 .glass-card-heavy::-webkit-scrollbar-thumb {
   background: rgba(100, 116, 139, 0.35);
   border-radius: 9999px;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   MOBILE SYMMETRIC CENTERING & ZERO CLIPPING (ALL SCREENS <= 768px)
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  .app-main {
+    margin-left: 0 !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+  }
+
+  .app-content {
+    width: 100% !important;
+    max-width: 100vw !important;
+    padding: 0.85rem 0.75rem calc(85px + env(safe-area-inset-bottom, 16px)) !important;
+    margin: 0 auto !important;
+    box-sizing: border-box !important;
+  }
+
+  .container,
+  .user-mgmt-container,
+  .tpo-operations-container,
+  .applications-stream-wrap,
+  .candidate-hub-container,
+  .drives-container,
+  .townhall-wrapper,
+  .forms-mgmt-container,
+  .notif-hub-wrap {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    box-sizing: border-box !important;
+  }
+
+  .pending-approvals-card,
+  .fluid-card-container,
+  .analytics-card,
+  .glass-card,
+  .glass-card-heavy,
+  .pipeline-filter-card,
+  .user-card,
+  .drive-card,
+  .notif-modern-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  .tpo-table,
+  #userTable,
+  .applications-streamlined-table,
+  .cohort-table,
+  .table-responsive > table,
+  .custom-table,
+  .table {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
 }

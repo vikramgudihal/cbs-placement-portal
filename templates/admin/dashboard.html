@@ -452,11 +452,19 @@
     text-transform: uppercase;
     letter-spacing: 0.05em;
     border-bottom: 1px solid var(--border);
+  .tpo-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    border-collapse: collapse;
+  }
+
+  .tpo-table th {
+    padding: 0.72rem 0.7rem;
     text-align: left;
   }
 
   .tpo-table td {
-    padding: 0.85rem 0.9rem;
+    padding: 0.78rem 0.7rem;
     border-bottom: 1px solid var(--border);
     vertical-align: middle;
   }
@@ -468,7 +476,9 @@
     .fluid-card-container .tpo-table tr,
     .fluid-card-container .tpo-table td {
       display: block;
-      width: 100%;
+      width: 100% !important;
+      min-width: 0 !important;
+      box-sizing: border-box !important;
     }
     .fluid-card-container .tpo-table tr {
       border-bottom: 1.5px solid var(--border);
@@ -1070,24 +1080,24 @@
 
   <!-- PENDING SUPER ADMIN APPROVALS (If any) -->
   {% if pending_students and admin_level == 'super_admin' %}
-  <section class="pending-approvals-card">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+  <section class="pending-approvals-card" style="padding: 1.15rem 1rem; max-width: 100%; box-sizing: border-box;">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.45rem 0.85rem; margin-bottom: 0.9rem;">
       <div style="display: flex; align-items: center; gap: 0.5rem; color: #dc2626; font-weight: 800; font-size: 0.95rem;">
         <i class="ph-fill ph-warning-circle"></i>
         <span>Pending Candidate Approvals ({{ pending_students|length }})</span>
       </div>
-      <span style="font-size: 0.78rem; color: var(--text-muted);">Immediate action required to allow student portal entry</span>
+      <span style="font-size: 0.76rem; color: var(--text-muted);">Immediate action required to allow student portal entry</span>
     </div>
 
     <div style="display: grid; gap: 0.75rem;">
       {% for user in pending_students[:3] %}
-      <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 1.15rem; background: var(--surface); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 12px;">
-        <div style="display: flex; align-items: center; gap: 0.75rem;">
-          <div style="width: 34px; height: 34px; border-radius: 8px; background: rgba(239, 68, 68, 0.1); color: #dc2626; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.9rem;">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.7rem; padding: 0.85rem 0.95rem; background: var(--surface); border: 1px solid rgba(239, 68, 68, 0.22); border-radius: 14px; max-width: 100%; box-sizing: border-box;">
+        <div style="display: flex; align-items: center; gap: 0.72rem; flex: 1 1 220px; min-width: 0;">
+          <div style="width: 36px; height: 36px; border-radius: 10px; background: rgba(239, 68, 68, 0.1); color: #dc2626; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.92rem; flex-shrink: 0;">
             {{ (user.email or 'S')[0]|upper }}
           </div>
-          <div>
-            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+          <div style="flex: 1; min-width: 0;">
+            <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
               <strong style="font-size: 0.88rem; color: var(--text-main);">
                 {{ (user.student_info.name if user.student_info and user.student_info.name else None) or user.name or user.full_name or user.email }}
               </strong>
@@ -1100,19 +1110,19 @@
               <span class="badge" style="background: #fef2f2; color: #dc2626; font-size: 0.7rem; font-weight: 700;">🚨 Urgent</span>
               {% endif %}
             </div>
-            <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.15rem;">{{ user.email }} &bull; Role: {{ user.role }} &bull; Registered {{ user.created_at.strftime('%d %b %Y') if user.created_at else 'Recently' }}</div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.15rem; overflow-wrap: anywhere;">{{ user.email }} &bull; Role: {{ user.role }} &bull; Registered {{ user.created_at.strftime('%d %b %Y') if user.created_at else 'Recently' }}</div>
           </div>
         </div>
-        <div style="display: flex; gap: 0.5rem;">
-          <form action="{{ url_for('approve_user', user_id=user._id) }}" method="POST">
+        <div style="display: flex; gap: 0.5rem; flex: 1 1 165px; min-width: 0; justify-content: flex-end;">
+          <form action="{{ url_for('approve_user', user_id=user._id) }}" method="POST" style="margin: 0; flex: 1;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-            <button type="submit" class="btn btn-success btn-sm" style="font-size: 0.75rem; padding: 0.35rem 0.75rem;">
+            <button type="submit" class="btn btn-success btn-sm" style="font-size: 0.76rem; padding: 0.44rem 0.75rem; width: 100%; justify-content: center; display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap;">
               <i class="ph-bold ph-check"></i> Approve
             </button>
           </form>
-          <form action="{{ url_for('reject_user', user_id=user._id) }}" method="POST">
+          <form action="{{ url_for('reject_user', user_id=user._id) }}" method="POST" style="margin: 0; flex: 1;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-            <button type="submit" class="btn btn-danger btn-sm" style="font-size: 0.75rem; padding: 0.35rem 0.75rem;">
+            <button type="submit" class="btn btn-danger btn-sm" style="font-size: 0.76rem; padding: 0.44rem 0.75rem; width: 100%; justify-content: center; display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap;">
               <i class="ph-bold ph-x"></i> Reject
             </button>
           </form>

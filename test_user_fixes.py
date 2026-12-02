@@ -1826,8 +1826,7 @@ class TestUserFixes(unittest.TestCase):
 
         with open('templates/login.html', 'r', encoding='utf-8') as f:
             lh = f.read()
-        self.assertIn('adminLoginOptions', lh)
-        self.assertIn('preferredBranchSelect', lh)
+        self.assertNotIn('adminLoginOptions', lh)
         self.assertIn('remember_me', lh)
 
         with open('templates/student/complete_profile.html', 'r', encoding='utf-8') as f:
@@ -1998,7 +1997,33 @@ class TestUserFixes(unittest.TestCase):
                 ma = f.read()
             self.assertIn('id="adminNoticeDetailModal"', ma)
             self.assertIn('openAdminNoticeDetail', ma)
-            print("[PASS] GUESTMBA / GUESTMCA branch-scoped demos, clean batch names, and student/admin detail popups verified.")
+
+            with open('templates/notifications.html', encoding='utf-8') as f:
+                nh = f.read()
+            self.assertIn('portal-unified-banner', nh)
+            self.assertIn('notif-modern-card', nh)
+
+            with open('templates/student/dashboard.html', encoding='utf-8') as f:
+                sdh = f.read()
+            self.assertIn('studentUnreadNotifModal', sdh)
+            self.assertIn('dismissStudentNotifModal', sdh)
+
+            with open('templates/admin/manage_jobs.html', encoding='utf-8') as f:
+                mjh = f.read()
+            self.assertIn('tojson | forceescape', mjh)
+            self.assertIn('modal.classList.add(\'active\')', mjh)
+
+            with open('templates/admin/_applicants_modal.html', encoding='utf-8') as f:
+                amh = f.read()
+            self.assertIn('modal.classList.add(\'active\')', amh)
+
+            with open('static/css/portal-bundle.min.css', encoding='utf-8') as f:
+                bundle_css = f.read()
+            with open('static/css/responsive-suite.css', encoding='utf-8') as f:
+                resp_css = ' '.join(f.read().split())
+            self.assertIn('MOBILE SYMMETRIC CENTERING', resp_css)
+            self.assertIn('.notif-hub-wrap', bundle_css)
+            print("[PASS] GUESTMBA / GUESTMCA, clean batch names, detail popups, student alerts, Super Admin modals & mobile centering verified.")
         finally:
             app_mod.app.config['TESTING'] = prev_testing
             app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf

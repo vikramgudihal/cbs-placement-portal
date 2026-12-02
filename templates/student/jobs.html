@@ -155,12 +155,13 @@
   .drive-row {
     background: #ffffff;
     border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 1.25rem 1.5rem;
+    border-radius: 12px;
+    padding: 1.2rem 1.35rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1.5rem;
+    flex-wrap: wrap;
+    gap: 1rem 1.35rem;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
   }
 
@@ -182,9 +183,14 @@
   .drive-identity {
     display: flex;
     align-items: center;
-    gap: 1.1rem;
+    gap: 1rem;
+    min-width: 220px;
+    flex: 1.35 1 260px;
+    overflow: hidden;
+  }
+  .drive-identity > div:last-child {
     min-width: 0;
-    flex: 1.2 1 220px;
+    flex: 1;
   }
 
   .company-avatar {
@@ -260,9 +266,10 @@
   .drive-metrics-col {
     display: flex;
     align-items: center;
-    gap: 1.75rem;
-    flex: 1.5;
+    gap: 1rem 1.5rem;
+    flex: 1.4 1 260px;
     flex-wrap: wrap;
+    min-width: 0;
   }
 
   .metric-item {

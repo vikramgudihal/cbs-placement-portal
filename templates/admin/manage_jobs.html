@@ -683,7 +683,7 @@
     <div
       class="drive-hub-card job-card-item"
       data-status="{{ job.status or 'draft' }}"
-      data-job="{{ job.safe_data | tojson | safe }}"
+      data-job="{{ job.safe_data | tojson | forceescape }}"
     >
       <div>
         <div class="card-top-identity">
@@ -1188,9 +1188,13 @@
   });
 
   function openJobStudentPreview(cardIndex) {
-    const card = document.querySelectorAll('.job-card-item')[cardIndex];
-    if (!card) return;
-    const job = JSON.parse(card.dataset.job || '{}');
+    const cards = document.querySelectorAll('.job-card-item');
+    const card = cards[cardIndex];
+    let job = (typeof jobsData !== 'undefined' && Array.isArray(jobsData) && jobsData[cardIndex]) ? jobsData[cardIndex] : null;
+    if (!job && card && card.dataset && card.dataset.job) {
+      try { job = JSON.parse(card.dataset.job); } catch (e) { job = null; }
+    }
+    if (!job) return;
     const modal = document.getElementById('jobStudentPreviewModal');
     if (!modal) return;
 
@@ -1225,19 +1229,23 @@
       extBox.style.display = 'none';
     }
 
+    modal.classList.add('active');
     modal.style.display = 'flex';
     document.body.style.overflow = 'hidden';
   }
 
   function closeJobStudentPreview() {
     const modal = document.getElementById('jobStudentPreviewModal');
-    if (modal) modal.style.display = 'none';
+    if (modal) {
+      modal.classList.remove('active');
+      modal.style.display = 'none';
+    }
     document.body.style.overflow = '';
   }
 </script>
 
 <!-- Student Card & Posted Details Preview Modal (For Super Admin, Admin & Faculty) -->
-<div id="jobStudentPreviewModal" class="modal-overlay" style="display: none; z-index: 12000; padding: 1rem;" onclick="if(event.target===this) closeJobStudentPreview()">
+<div id="jobStudentPreviewModal" class="modal-overlay" style="display: none; z-index: 35000; padding: 1rem;" onclick="if(event.target===this) closeJobStudentPreview()">
   <div style="background: var(--surface, #ffffff); border: 1.5px solid var(--border, #e2e8f0); border-radius: 22px; width: 100%; max-width: 540px; max-height: 90vh; overflow-y: auto; box-shadow: 0 25px 60px -12px rgba(15,23,42,0.35);">
     <div style="padding: 1rem 1.35rem; background: linear-gradient(135deg, #1e3a8a 0%, #312e81 100%); color: #ffffff; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;">
       <div>

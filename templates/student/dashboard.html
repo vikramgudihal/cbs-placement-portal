@@ -1674,4 +1674,75 @@
 
   </div>
 </div>
+
+{% if unread_notifications_count|default(0) > 0 and recent_notifications %}
+{% set unread_list = recent_notifications | rejectattr('is_read') | list %}
+{% if unread_list %}
+<div id="studentUnreadNotifModal" style="display: none; position: fixed; inset: 0; z-index: 32000; background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(8px); align-items: center; justify-content: center; padding: 1rem;" onclick="if(event.target===this) dismissStudentNotifModal();">
+  <div style="background: var(--surface, #ffffff); border: 1.5px solid var(--border, #e2e8f0); border-radius: 20px; width: 100%; max-width: 540px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.42);">
+    <div style="padding: 1.05rem 1.25rem; background: linear-gradient(135deg, #0f172a 0%, #1e40af 100%); color: #ffffff; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-shrink: 0;">
+      <div style="display: flex; align-items: center; gap: 0.65rem;">
+        <div style="width: 38px; height: 38px; border-radius: 11px; background: rgba(255, 255, 255, 0.16); display: flex; align-items: center; justify-content: center; font-size: 1.2rem; color: #93c5fd; flex-shrink: 0;">
+          <i class="ph-bold ph-bell-ringing"></i>
+        </div>
+        <div>
+          <div style="font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #93c5fd;">New Portal Alerts</div>
+          <h3 style="margin: 0; font-size: 1.02rem; font-weight: 900; color: #ffffff;">You Have {{ unread_notifications_count }} Unread Notification{{ 's' if unread_notifications_count != 1 else '' }}</h3>
+        </div>
+      </div>
+      <button type="button" onclick="dismissStudentNotifModal()" aria-label="Close alerts" style="width: 32px; height: 32px; border-radius: 9999px; border: 1px solid rgba(255,255,255,0.28); background: rgba(255,255,255,0.14); color: #ffffff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0;">
+        <i class="ph-bold ph-x"></i>
+      </button>
+    </div>
+
+    <div style="padding: 1rem 1.15rem; overflow-y: auto; flex: 1 1 auto; display: flex; flex-direction: column; gap: 0.65rem;">
+      {% for note in unread_list[:5] %}
+      <div style="background: var(--bg, #f8fafc); border: 1px solid var(--border, #e2e8f0); border-left: 4px solid #2563eb; border-radius: 12px; padding: 0.82rem 0.95rem;">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.25rem;">
+          <strong style="font-size: 0.88rem; color: var(--text-main, #0f172a);">{{ note.title }}</strong>
+          <span style="font-size: 0.68rem; font-weight: 700; color: var(--text-subtle); white-space: nowrap;">
+            {{ note.created_at.strftime('%d %b') if note.created_at and note.created_at.strftime is defined else 'New' }}
+          </span>
+        </div>
+        <p style="margin: 0 0 0.5rem 0; font-size: 0.81rem; color: var(--text-muted); line-height: 1.45;">{{ note.message }}</p>
+        {% if note.link %}
+        <a href="{{ note.link }}" onclick="dismissStudentNotifModal()" style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.76rem; font-weight: 800; color: #1d4ed8; text-decoration: none;">
+          <span>View Details</span> <i class="ph-bold ph-arrow-right"></i>
+        </a>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+
+    <div style="padding: 0.85rem 1.15rem; border-top: 1px solid var(--border); background: var(--bg); display: flex; flex-wrap: wrap; gap: 0.55rem; justify-content: space-between; align-items: center; flex-shrink: 0;">
+      <form action="{{ url_for('mark_all_read') }}" method="POST" style="margin: 0; flex: 1 1 150px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+        <button type="submit" style="width: 100%; padding: 0.52rem 0.9rem; border-radius: 10px; border: 1px solid #a7f3d0; background: #ecfdf5; color: #047857; font-size: 0.8rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;">
+          <i class="ph-bold ph-checks"></i> Mark All Read
+        </button>
+      </form>
+      <a href="{{ url_for('notifications_page') }}" onclick="dismissStudentNotifModal()" style="flex: 1 1 140px; padding: 0.52rem 0.9rem; border-radius: 10px; background: var(--primary); color: #ffffff; font-size: 0.8rem; font-weight: 800; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;">
+        <i class="ph-bold ph-bell"></i> Open Alerts
+      </a>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const unreadKey = 'cbs_student_notif_ack_{{ unread_notifications_count }}_{{ unread_list[0]._id }}';
+    const modal = document.getElementById('studentUnreadNotifModal');
+    if (modal && !sessionStorage.getItem(unreadKey)) {
+      modal.style.display = 'flex';
+      document.body.style.overflow = 'hidden';
+    }
+    window.dismissStudentNotifModal = function () {
+      try { sessionStorage.setItem(unreadKey, '1'); } catch (e) {}
+      if (modal) modal.style.display = 'none';
+      document.body.style.overflow = '';
+    };
+  })();
+</script>
+{% endif %}
+{% endif %}
 {% endblock %}
