@@ -59,7 +59,7 @@ class TestPlacementPortal(unittest.TestCase):
         # Student Announcements
         ann_res = self.client.get(ann_url)
         self.assertEqual(ann_res.status_code, 200)
-        self.assertIn(b'Town Hall', ann_res.data)
+        self.assertIn(b'Notice Board', ann_res.data)
         print("✓ Student Announcements page loads correctly")
 
     def test_04_admin_login_and_dashboard(self):

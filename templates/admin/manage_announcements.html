@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
-{% block title %}Town Hall Circulars &amp; Announcements | CBS 3i-cell{% endblock %}
-{% block page_title %}Town Hall Management{% endblock %}
+{% block title %}Notice Board &amp; Circulars | CBS 3i-cell{% endblock %}
+{% block page_title %}Notice Board{% endblock %}
 
 {% block head %}
 <style>
@@ -416,14 +416,14 @@
   <section class="townhall-banner">
     <div class="banner-inner">
       <div class="banner-left">
-        <h1>Placement Town Hall &amp; Circulars</h1>
+        <h1>Placement Notice Board &amp; Circulars</h1>
         <p>Broadcast enterprise hiring alerts, schedule modifications, workshop invitations, and institutional placement policies.</p>
       </div>
 
       <div class="banner-actions">
         <button class="btn-banner-primary" onclick="openModal()">
           <i class="ph-bold ph-megaphone"></i>
-          <span>New Town Hall Notice</span>
+          <span>New Notice</span>
         </button>
         <a href="{{ url_for('admin_dashboard') }}" class="btn-banner-glass">
           <i class="ph-bold ph-arrow-left"></i>
@@ -602,7 +602,7 @@
     {% else %}
     <div style="grid-column: 1/-1; text-align: center; padding: 4rem 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 24px;">
       <i class="ph-duotone ph-megaphone" style="font-size: 3.5rem; color: var(--th-indigo); margin-bottom: 1rem; display: block;"></i>
-      <h3 style="font-size: 1.25rem; font-weight: 800; color: var(--text-main); margin-bottom: 0.5rem;">No Town Hall Circulars Found</h3>
+      <h3 style="font-size: 1.25rem; font-weight: 800; color: var(--text-main); margin-bottom: 0.5rem;">No Notices or Circulars Found</h3>
       <p style="color: var(--text-muted); max-width: 420px; margin: 0 auto 1.5rem auto;">Post announcements to broadcast important drive schedules to the student body.</p>
       <button class="btn-banner-primary" onclick="openModal()">
         <i class="ph-bold ph-megaphone"></i> Post Announcement
@@ -617,7 +617,7 @@
 <div id="annModal" class="modal-overlay">
   <div class="modal-modern-card">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.75rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border);">
-      <h2 id="modalTitle" style="font-size: 1.35rem; font-weight: 900; color: var(--text-main); margin: 0;">New Town Hall Circular</h2>
+      <h2 id="modalTitle" style="font-size: 1.35rem; font-weight: 900; color: var(--text-main); margin: 0;">New Notice / Circular</h2>
       <button onclick="closeModal()" style="background: none; border: none; font-size: 1.35rem; color: var(--text-muted); cursor: pointer;">
         <i class="ph-bold ph-x"></i>
       </button>
@@ -703,7 +703,7 @@
 
     if (index >= 0 && data[index]) {
       const item = data[index];
-      title.textContent = "Edit Town Hall Circular";
+      title.textContent = "Edit Notice / Circular";
 
       document.getElementById("title").value = item.title;
       document.getElementById("category").value = item.category || "General";
@@ -715,7 +715,7 @@
 
       form.action = `/admin/announcements/${item._id}/edit`;
     } else {
-      title.textContent = "New Town Hall Notice";
+      title.textContent = "New Notice / Circular";
       form.reset();
       form.action = "{{ url_for('add_announcement') }}";
     }

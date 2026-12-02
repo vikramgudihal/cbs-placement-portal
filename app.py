@@ -3336,7 +3336,7 @@ def add_announcement():
                     body_lines=[content],
                     link_path='/student/announcements',
                     cta_label='Read Full Circular',
-                    badge_text=f"Town Hall • {priority.title()}",
+                    badge_text=f"Notice Board • {priority.title()}",
                     badge_color='#dc2626' if priority == 'urgent' else '#2563eb',
                     use_bcc=True,
                 )
@@ -3643,7 +3643,7 @@ def edit_announcement(ann_id):
                         body_lines=[content],
                         link_path='/student/announcements',
                         cta_label='Read Updated Notice',
-                        badge_text=f"Town Hall • {priority.title()}",
+                        badge_text=f"Notice Board • {priority.title()}",
                         badge_color='#dc2626' if priority == 'urgent' else '#2563eb',
                         use_bcc=True,
                     )
@@ -3707,7 +3707,7 @@ def publish_announcement(ann_id):
                     body_lines=[ann.get('content', '')],
                     link_path='/student/announcements',
                     cta_label='Read Full Circular',
-                    badge_text=f"Town Hall • {priority.title()}",
+                    badge_text=f"Notice Board • {priority.title()}",
                     badge_color='#dc2626' if priority == 'urgent' else '#2563eb',
                     use_bcc=True,
                 )
