@@ -16,6 +16,18 @@ from bson.objectid import ObjectId
 from utils.db import get_db, get_fs
 from utils.auth import hash_password
 
+MCA_STUDENT_NAMES = [
+    "Pradeep Kulkarni", "Shreya Deshpande", "Naveen Angadi", "Meghana Patil",
+    "Sagar Hosamani", "Ankita Joshi", "Kiran Hubballi", "Pooja Nadkarni",
+    "Rakesh Benni", "Soundarya Bhat", "Mahesh Meti", "Ashwini Gokhale",
+    "Vinayak Biradar", "Deepa Doddmani", "Nitin Kamat", "Swati Katti",
+    "Prashant Savadi", "Vidya Hiremath", "Harish Wali", "Pallavi Kalghatgi",
+    "Santosh Goudar", "Kavita Chougule", "Manjunath Badiger", "Rashmi Mirashi",
+    "Basavaraj Koujalgi", "Sneha Kumbhar", "Shrikant Malagi", "Nandita Shirur",
+    "Girish Torgal", "Sushma Puranik", "Abhilash Karadi", "Vaishali Gadag",
+    "Pavan Koppal", "Sahana Bellary", "Chetan Hanchinal", "Apeksha Nayak",
+]
+
 def generate_sample_resume_pdf(student_name, uucms_id):
     """Generate a clean minimal PDF for MCA candidate resume previews"""
     content = f"""%PDF-1.4
@@ -166,17 +178,7 @@ def seed_mca_portal():
 
     # 3. 36 MCA STUDENTS (UUCMS format: P02DR25S126001 to P02DR25S126036)
     print("Seeding 36 MCA students for Chetan Business School...")
-    mca_names = [
-        "Vikram Patel", "Sneha Gupta", "Arjun Nair", "Priya Sharma",
-        "Rohit Kumar", "Ananya Deshmukh", "Kiran Kulkarni", "Pooja Hegde",
-        "Rahul Verma", "Megha Shetty", "Sachin Tendulkar", "Deepika Padukone",
-        "Manoj Kumar", "Kavya Maran", "Aditya Birla", "Swati Reddy",
-        "Pranav Joshi", "Rashmika Mandanna", "Varun Dhawan", "Divya Spandana",
-        "Kartik Aaryan", "Neha Kakkar", "Darshan Thoogudeepa", "Aishwarya Rai",
-        "Yash Gowda", "Ramya Krishna", "Sudeep Sanjeev", "Shraddha Kapoor",
-        "Puneeth Rajkumar", "Radhika Pandit", "Ganesh Venkat", "Kriti Sanon",
-        "Vijay Sethupathi", "Samantha Ruth", "Allu Arjun", "Anushka Shetty"
-    ]
+    mca_names = MCA_STUDENT_NAMES
 
     student_users = []
     student_records = []
@@ -506,7 +508,7 @@ def seed_mca_portal():
 
     apps_data = []
 
-    # Student 1: Vikram Patel (Applied to 3 drives -> Multiple Applicant ⚠️)
+    # Student 1: First MCA Candidate (Applied to 3 drives -> Multiple Applicant)
     v_u = student_users[0]
     apps_data.extend([
         {

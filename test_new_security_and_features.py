@@ -64,7 +64,7 @@ class TestNewSecurityAndFeatures(unittest.TestCase):
 
     def test_03_brute_force_5_attempts_lockout(self):
         """5 failed login attempts should trigger a 5-minute security lockout."""
-        email = 'vikram.patel.mca@gmail.com'
+        email = 'pradeep.kulkarni.mca@gmail.com'
         # Reset lockout if any
         users_collection.update_one({'email': email}, {'$unset': {'failed_login_attempts': '', 'lockout_until': ''}})
 
@@ -93,10 +93,10 @@ class TestNewSecurityAndFeatures(unittest.TestCase):
         self.assertEqual(res_empty['badge_class'], 'incomplete')
 
         complete_student = {
-            'name': 'Vikram Patel',
+            'name': 'Pradeep Kulkarni',
             'student_id': 'P02DR25S126001',
             'phone': '9876543210',
-            'personal_email': 'vikram.patel.mca@gmail.com',
+            'personal_email': 'pradeep.kulkarni.mca@gmail.com',
             'cgpa': 8.85,
             'academic': {
                 'tenth': {'score': 88.5},
@@ -166,7 +166,7 @@ class TestNewSecurityAndFeatures(unittest.TestCase):
         job_id = jobs_collection.insert_one(job_doc).inserted_id
 
         # 2. Get student user
-        user = users_collection.find_one({'email': 'vikram.patel.mca@gmail.com'})
+        user = users_collection.find_one({'email': 'pradeep.kulkarni.mca@gmail.com'})
         student = students_collection.find_one({'user_id': user['_id']})
 
         # Remove any existing test application
@@ -247,7 +247,7 @@ class TestNewSecurityAndFeatures(unittest.TestCase):
 
     def test_08_resume_parser_api(self):
         """Resume parser endpoint should validate file type and parse PDF."""
-        user = users_collection.find_one({'email': 'vikram.patel.mca@gmail.com'})
+        user = users_collection.find_one({'email': 'pradeep.kulkarni.mca@gmail.com'})
         with self.client.session_transaction() as sess:
             sess['user_id'] = str(user['_id'])
             sess['role'] = 'student'
@@ -269,7 +269,7 @@ class TestNewSecurityAndFeatures(unittest.TestCase):
 
     def test_09_tailored_drive_resume_application(self):
         """Student can submit a tailored custom resume specifically for a job application."""
-        user = users_collection.find_one({'email': 'vikram.patel.mca@gmail.com'})
+        user = users_collection.find_one({'email': 'pradeep.kulkarni.mca@gmail.com'})
         student = students_collection.find_one({'user_id': user['_id']})
 
         # Create dummy job

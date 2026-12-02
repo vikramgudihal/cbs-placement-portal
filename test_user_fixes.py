@@ -120,7 +120,7 @@ class TestUserFixes(unittest.TestCase):
         from app import app, users_collection
         app.config['TESTING'] = True
         app.config['WTF_CSRF_ENABLED'] = False
-        user = users_collection.find_one({'email': 'vikram.patel.mca@gmail.com'})
+        user = users_collection.find_one({'email': 'pradeep.kulkarni.mca@gmail.com'})
         if user:
             client = app.test_client()
             with client.session_transaction() as sess:
@@ -773,7 +773,7 @@ class TestUserFixes(unittest.TestCase):
 
             # 2. POST /login without selecting role must fail cleanly and NOT set session user_id
             no_role_res = client.post('/login', data={
-                'email': 'vikram.patel.mca@gmail.com',
+                'email': 'pradeep.kulkarni.mca@gmail.com',
                 'password': 'CbsStudent#MCA2026$',
                 'role': ''
             }, follow_redirects=True)
@@ -793,7 +793,7 @@ class TestUserFixes(unittest.TestCase):
 
             # 4. Student credentials with role='admin' selected -> STRICTLY RESTRICTED
             cross_s2a = client.post('/login', data={
-                'email': 'vikram.patel.mca@gmail.com',
+                'email': 'pradeep.kulkarni.mca@gmail.com',
                 'password': 'CbsStudent#MCA2026$',
                 'role': 'admin'
             }, follow_redirects=True)
@@ -813,7 +813,7 @@ class TestUserFixes(unittest.TestCase):
 
             # 6. Matching role + valid credentials -> succeeds cleanly
             ok_student = client.post('/login', data={
-                'email': 'vikram.patel.mca@gmail.com',
+                'email': 'pradeep.kulkarni.mca@gmail.com',
                 'password': 'CbsStudent#MCA2026$',
                 'role': 'student'
             }, follow_redirects=True)
@@ -1941,6 +1941,52 @@ class TestUserFixes(unittest.TestCase):
                 app_mod.students_collection.delete_many({'user_id': {'$in': created_uids}})
                 app_mod.users_collection.delete_many({'_id': {'$in': created_uids}})
                 app_mod.login_logs_collection.delete_many({'user_id': {'$in': created_uids}})
+            app_mod.app.config['TESTING'] = prev_testing
+            app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
+            app_mod.limiter.enabled = prev_limiter
+
+    def test_branch_guest_accounts_and_clean_student_names(self):
+        """Verify GUESTMBA / GUESTMCA read-only branch-scoped accounts and clean non-celebrity batch names."""
+        import re
+        import app as app_mod
+        from seed_mca_batch import MCA_STUDENT_NAMES
+        from seed_mba_batch import MBA_STUDENT_NAMES
+
+        actor_rx = re.compile(
+            r"(allu|anushka|sachin|deepika|rashmika|puneeth|sudeep|yash gowda|darshan|aishwarya|kartik aaryan|varun dhawan|shraddha|kriti|samantha|sethupathi|kamath)",
+            re.I,
+        )
+        for nm in list(MCA_STUDENT_NAMES) + list(MBA_STUDENT_NAMES):
+            self.assertIsNone(actor_rx.search(nm), f"Celebrity/actor name should not exist: {nm}")
+        self.assertEqual(len(MCA_STUDENT_NAMES), 36)
+        self.assertEqual(len(MBA_STUDENT_NAMES), 40)
+
+        prev_testing = app_mod.app.config.get('TESTING')
+        prev_csrf = app_mod.app.config.get('WTF_CSRF_ENABLED')
+        prev_limiter = app_mod.limiter.enabled
+        app_mod.app.config['TESTING'] = True
+        app_mod.app.config['WTF_CSRF_ENABLED'] = False
+        app_mod.limiter.enabled = False
+        try:
+            gmba = app_mod.app.test_client()
+            res_mba = gmba.post('/login', data={'role': 'student', 'email': 'GUESTMBA', 'password': 'Guest@123'}, follow_redirects=True)
+            self.assertEqual(res_mba.status_code, 200)
+            self.assertIn(b'GUESTMBA Read-Only Preview Mode', res_mba.data)
+            mba_jobs = gmba.get('/student/jobs')
+            self.assertEqual(mba_jobs.status_code, 200)
+            self.assertIn(b'Deloitte Consulting', mba_jobs.data)
+            self.assertNotIn(b'Google India', mba_jobs.data)
+
+            gmca = app_mod.app.test_client()
+            res_mca = gmca.post('/login', data={'role': 'student', 'email': 'GUESTMCA', 'password': 'Guest@123'}, follow_redirects=True)
+            self.assertEqual(res_mca.status_code, 200)
+            self.assertIn(b'GUESTMCA Read-Only Preview Mode', res_mca.data)
+            mca_jobs = gmca.get('/student/jobs')
+            self.assertEqual(mca_jobs.status_code, 200)
+            self.assertIn(b'Google India', mca_jobs.data)
+            self.assertNotIn(b'Deloitte Consulting', mca_jobs.data)
+            print("[PASS] GUESTMBA / GUESTMCA branch-scoped demos and clean non-celebrity MBA & MCA names verified.")
+        finally:
             app_mod.app.config['TESTING'] = prev_testing
             app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
             app_mod.limiter.enabled = prev_limiter

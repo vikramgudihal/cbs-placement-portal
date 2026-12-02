@@ -1024,7 +1024,7 @@
 
           <!-- Email / Username Input -->
           <div class="modern-input-group">
-            <label for="email" class="modern-input-label">Email Address, Username (GUEST), or Roll No</label>
+            <label for="email" class="modern-input-label">Email Address, Guest ID (GUEST / GUESTMBA / GUESTMCA), or Roll No</label>
             <div class="modern-input-shell">
               <i class="ph ph-envelope prefix-icon"></i>
               <input
@@ -1032,7 +1032,7 @@
                 id="email"
                 name="email"
                 required
-                placeholder="fullname.mca@gmail.com, Roll No, or GUEST"
+                placeholder="fullname.mca@gmail.com, Roll No, or GUESTMBA / GUESTMCA"
                 class="modern-input-field"
                 autocomplete="username"
               />
@@ -1085,9 +1085,10 @@
       <div class="form-bottom-switch">
         Don't have an account? <a href="{{ url_for('signup') }}">Register as Candidate</a>
       </div>
-      <div style="margin-top: 0.75rem; padding: 0.65rem 0.9rem; border-radius: 12px; background: var(--surface-input); border: 1px dashed var(--border); text-align: center; font-size: 0.78rem; color: var(--text-muted); line-height: 1.45;">
+      <div style="margin-top: 0.75rem; padding: 0.65rem 0.9rem; border-radius: 12px; background: var(--surface-input); border: 1px dashed var(--border); text-align: center; font-size: 0.78rem; color: var(--text-muted); line-height: 1.55;">
         <i class="ph-bold ph-eye" style="color: var(--primary);"></i>
-        <strong>Guest / Reviewer Preview:</strong> Select <strong>Student</strong> &bull; ID: <code>GUEST</code> &bull; Password: <code>Guest@123</code>
+        <strong>Guest / Reviewer Preview (Student):</strong><br/>
+        <code>GUEST</code> (All) &bull; <code>GUESTMBA</code> (MBA Only) &bull; <code>GUESTMCA</code> (MCA Only) &bull; Password: <code>Guest@123</code>
       </div>
       <div style="text-align: center; margin-top: 0.85rem; font-size: 0.76rem; color: var(--text-muted); display: flex; flex-wrap: wrap; justify-content: center; gap: 0.45rem 0.9rem;">
         <a href="{{ url_for('privacy_policy') }}" style="color: var(--text-muted); text-decoration: underline;">Privacy</a>
@@ -1122,7 +1123,7 @@
       if (emailField) {
         emailField.placeholder = btn.dataset.role === 'admin'
           ? 'admin@cbs.edu or faculty email'
-          : 'fullname.mca@gmail.com, Roll No, or GUEST';
+          : 'fullname.mca@gmail.com, Roll No, or GUESTMBA / GUESTMCA';
       }
       const adminOpts = document.getElementById('adminLoginOptions');
       if (adminOpts) {

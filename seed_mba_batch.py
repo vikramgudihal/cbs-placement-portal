@@ -27,20 +27,17 @@ from utils.branch_helpers import (
 MBA_PASSWORD_PLAIN = "CbsStudent#MBA2026$"
 
 MBA_STUDENT_NAMES = [
-    "Aarav Kulkarni", "Ananya Deshmukh", "Rohan Joshi", "Sneha Patil",
-    "Karthik Nair", "Priyanka Shetty", "Siddharth Verma", "Meera Krishnan",
-    "AdityaBhosale", "Divya Hegde", "Nikhil Kamath", "Pooja Gokhale",
-    "Harshvardhan Rao", "Rutuja Sawant", "Vivek Kulkarni", "Shruti Bhandari",
-    "Pranav Shinde", "Nandini Iyer", "Abhishek Tiwari", "Kavya Menon",
-    "Varun Malhotra", "Aishwarya Pawar", "Gaurav Chavan", "Tanvi Kulkarni",
-    "Yashwant Deshpande", "Roshni Agarwal", "Mayank Saxena", "Pallavi Joshi",
-    "Saurabh Kulkarni", "Ishita Chatterjee", "Kunal Suryawanshi", "Neha Bansal",
-    "Devendra Naik", "Bhavana Kadam", "Omkar Salunkhe", "Swati Mishra",
-    "Chetan Prabhu", "Vaishnavi Kore", "Tejaswini Jadhav", "Akash Kulkarni",
+    "Raghavendra Kulkarni", "Aditi Deshmukh", "Suhas Joshi", "Pranjal Patil",
+    "Nikhil Revankar", "Manasa Hegde", "Sumit Chavan", "Kaveri Pai",
+    "Pratik Bhosale", "Gouri Shinde", "Amogh Bhat", "Smita Gokhale",
+    "Rishabh Kulkarni", "Rutuja Sawant", "Vivek Deshpande", "Shruti Bhandari",
+    "Pranav Nadgir", "Nandini Iyer", "Tejaswini Jadhav", "Shubham Kore",
+    "Mayuri Dixit", "Omkar Salunkhe", "Gaurav Inamdar", "Tanvi Kadam",
+    "Yashwant Walvekar", "Roshni Agarwal", "Mayank Saxena", "Kalyani Honnapur",
+    "Saurabh Kulkarni", "Ishita Chatterjee", "Kunal Suryawanshi", "Priyanka Bannur",
+    "Devendra Naik", "Bhavana Pawar", "Siddhesh Patwardhan", "Rohini Mishra",
+    "Aniket Prabhu", "Vaishnavi Kulkarni", "Sandeep Jamkhandi", "Akash Mudhol",
 ]
-
-# Clean display typo in entry 9 while keeping deterministic list length 40
-MBA_STUDENT_NAMES[8] = "Aditya Bhosale"
 
 MBA_SPECIALIZATIONS = [
     ("Finance & Investment Banking", ["Financial Modeling", "Valuation", "Excel VBA", "Corporate Finance", "Bloomberg"]),
@@ -191,12 +188,19 @@ def _seed_40_mba_students(db, fs) -> list[dict]:
         backlogs = 1 if idx in (17, 34) else 0
         phone = f"98451{idx:05d}"
 
-        existing_user = db.users.find_one({"email": email})
+        existing_student_by_id = db.students.find_one({"student_id": uucms_id})
+        existing_user = (
+            (db.users.find_one({"_id": existing_student_by_id["user_id"]}) if existing_student_by_id and existing_student_by_id.get("user_id") else None)
+            or db.users.find_one({"email": email})
+            or db.users.find_one({"username": uucms_id})
+        )
         if existing_user:
             user_id = existing_user["_id"]
             db.users.update_one(
                 {"_id": user_id},
                 {"$set": {
+                    "email": email,
+                    "username": uucms_id,
                     "name": full_name,
                     "role": "student",
                     "branch": "MBA",
@@ -525,11 +529,111 @@ def _seed_mba_and_shared_content(db, mba_students: list[dict]) -> dict:
     }
 
 
+def sync_clean_batch_student_names(db) -> dict:
+    """In-place rename all seeded MBA (40) & MCA (36) students to ordinary names & emails without touching real or guest accounts."""
+    from seed_mca_batch import MCA_STUDENT_NAMES
+
+    updated = {"mca_students": 0, "mba_students": 0, "applications": 0, "notifications": 0}
+    batches = [
+        ("MCA", MCA_STUDENT_NAMES, lambda idx: (f"P02DR25S126{idx:03d}", f"{MCA_STUDENT_NAMES[idx - 1].lower().replace(' ', '.')}.mca@gmail.com")),
+        ("MBA", MBA_STUDENT_NAMES, lambda idx: (f"P02DR25M126{idx:03d}", f"{MBA_STUDENT_NAMES[idx - 1].lower().replace(' ', '.')}.mba{idx:02d}@cbsmba.edu")),
+    ]
+
+    for branch, name_list, spec_fn in batches:
+        for idx, new_name in enumerate(name_list, start=1):
+            uucms_id, new_email = spec_fn(idx)
+            st_doc = db.students.find_one({"student_id": uucms_id})
+            if not st_doc or st_doc.get("is_guest"):
+                continue
+
+            old_name = st_doc.get("name") or ""
+            old_email = (st_doc.get("contact_email") or st_doc.get("email") or "").strip().lower()
+            user_id = st_doc.get("user_id")
+
+            # Sync user record while preserving password, approval, and profile flags
+            if user_id:
+                u_doc = db.users.find_one({"_id": user_id}, {"email": 1, "name": 1, "is_guest": 1})
+                if u_doc and u_doc.get("is_guest"):
+                    continue
+                if u_doc and not old_email:
+                    old_email = (u_doc.get("email") or "").lower()
+                if u_doc and not old_name:
+                    old_name = u_doc.get("name") or ""
+                db.users.update_one(
+                    {"_id": user_id},
+                    {"$set": {
+                        "name": new_name,
+                        "full_name": new_name,
+                        "email": new_email,
+                        "username": uucms_id,
+                        "branch": branch,
+                    }},
+                )
+
+            # Sync student profile record
+            st_updates = {"name": new_name, "email": new_email, "contact_email": new_email}
+            if st_doc.get("personal_email"):
+                st_updates["personal_email"] = new_email
+            db.students.update_one({"_id": st_doc["_id"]}, {"$set": st_updates})
+            if branch == "MCA":
+                updated["mca_students"] += 1
+            else:
+                updated["mba_students"] += 1
+
+            # Sync cached names/emails inside applications, form responses, login logs, and GridFS filenames
+            app_filter = {"$or": [q for q in (
+                {"student_id": user_id} if user_id else None,
+                {"uucms_id": uucms_id},
+                {"student_uucms_id": uucms_id},
+            ) if q]}
+            app_res = db.applications.update_many(
+                app_filter,
+                {"$set": {"student_name": new_name, "student_email": new_email}},
+            )
+            updated["applications"] += app_res.modified_count
+
+            if user_id:
+                db.form_responses.update_many(
+                    {"student_id": user_id},
+                    {"$set": {"student_name": new_name, "student_email": new_email}},
+                )
+                db.login_logs.update_many(
+                    {"user_id": user_id},
+                    {"$set": {"email": new_email, "name": new_name}},
+                )
+
+            db["fs.files"].update_many(
+                {"metadata.student_id": uucms_id},
+                {"$set": {"filename": f"Resume_{new_name.replace(' ', '_')}_{uucms_id}.pdf"}},
+            )
+
+            # Sync any registration/approval notifications pointing to old name/email
+            if user_id or old_email:
+                notif_or = [q for q in (
+                    {"requester_id": user_id} if user_id else None,
+                    {"requester_email": old_email} if old_email else None,
+                ) if q]
+                for nf in db.notifications.find({"$or": notif_or}):
+                    msg = nf.get("message") or ""
+                    if old_name:
+                        msg = msg.replace(old_name, new_name)
+                    if old_email:
+                        msg = msg.replace(old_email, new_email)
+                    n_res = db.notifications.update_one(
+                        {"_id": nf["_id"]},
+                        {"$set": {"requester_email": new_email, "message": msg}},
+                    )
+                    updated["notifications"] += n_res.modified_count
+
+    return updated
+
+
 def divide_and_seed_mba_portal() -> dict:
     """Divide existing DB collections by MBA/MCA/Both and seed 40 MBA students cleanly."""
     db = get_db()
     fs = get_fs()
     divided = _classify_existing_records(db)
+    renamed = sync_clean_batch_student_names(db)
     mba_students = _seed_40_mba_students(db, fs)
     content_stats = _seed_mba_and_shared_content(db, mba_students)
 
@@ -543,6 +647,7 @@ def divide_and_seed_mba_portal() -> dict:
     }
     return {
         "divided_existing": divided,
+        "renamed_clean_batches": renamed,
         "seeded_mba_students": len(mba_students),
         "content": content_stats,
         "counts": counts,

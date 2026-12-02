@@ -15,7 +15,13 @@ _MCA_PATTERN = re.compile(
 
 def normalize_branch_code(raw_branch=None, pg_degree=None, pg_branch=None, is_guest=False, student_id=None):
     """Map user/student program strings cleanly to 'MBA', 'MCA', 'ALL', or ''."""
+    sid = str(student_id or "").strip().upper()
     if is_guest:
+        raw_upper = str(raw_branch or "").strip().upper()
+        if raw_upper == "MBA" or sid == "GUESTMBA":
+            return "MBA"
+        if raw_upper == "MCA" or sid == "GUESTMCA":
+            return "MCA"
         return "ALL"
     for val in (raw_branch, pg_degree, pg_branch):
         txt = str(val or "").strip()

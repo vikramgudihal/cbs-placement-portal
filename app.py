@@ -347,99 +347,147 @@ def sync_production_credentials_on_boot():
     except Exception as e:
         app.logger.warning(f"Credentials boot sync warning: {e}")
 
-def ensure_guest_demo_account():
-    """Ensure the read-only GUEST student showcase account (GUEST / Guest@123) exists cleanly."""
+def ensure_guest_demo_account(target_username=None):
+    """Ensure read-only GUEST, GUESTMBA, and GUESTMCA student preview accounts (Guest@123) exist cleanly."""
+    specs = [
+        {
+            'username': 'GUEST',
+            'email': 'guest@cbs.edu',
+            'name': 'CBS Guest Preview',
+            'branch': 'MCA / MBA',
+            'skills': ['Business Analytics', 'Python', 'SQL', 'Financial Modeling', 'Communication'],
+        },
+        {
+            'username': 'GUESTMBA',
+            'email': 'guestmba@cbs.edu',
+            'name': 'CBS MBA Guest Preview',
+            'branch': 'MBA',
+            'skills': ['Financial Modeling', 'Valuation', 'Power BI', 'Marketing Strategy', 'Excel'],
+        },
+        {
+            'username': 'GUESTMCA',
+            'email': 'guestmca@cbs.edu',
+            'name': 'CBS MCA Guest Preview',
+            'branch': 'MCA',
+            'skills': ['Python', 'Flask', 'React.js', 'SQL', 'Cloud Architecture'],
+        },
+    ]
+    target_up = str(target_username or '').strip().upper()
     try:
-        if portal_meta_collection.find_one({'_id': 'guest_v1_ready'}) and users_collection.find_one({'email': 'guest@cbs.edu'}, {'_id': 1}):
+        if portal_meta_collection.find_one({'_id': 'guest_v2_ready'}) and all(
+            users_collection.find_one({'email': s['email']}, {'_id': 1}) for s in specs
+        ):
+            if target_up:
+                match = next((s for s in specs if s['username'] == target_up or s['email'] == target_up.lower()), None)
+                if match:
+                    return users_collection.find_one({'email': match['email']})
             return users_collection.find_one({'email': 'guest@cbs.edu'})
+
         from utils.auth import hash_password, verify_password
         now = datetime.datetime.now()
-        guest_email = 'guest@cbs.edu'
-        guest_user = users_collection.find_one({'email': guest_email})
-        if not guest_user:
-            res = users_collection.insert_one({
-                'email': guest_email,
-                'username': 'GUEST',
-                'password': hash_password('Guest@123'),
-                'role': 'student',
-                'name': 'CBS Guest Preview',
-                'is_approved': True,
-                'profile_completed': True,
-                'is_guest': True,
-                'cred_version': 2,
-                'created_at': now,
-                'last_login': now,
-            })
-            guest_uid = res.inserted_id
-        else:
-            guest_uid = guest_user['_id']
-            updates = {}
-            if not verify_password(guest_user.get('password', ''), 'Guest@123'):
-                updates['password'] = hash_password('Guest@123')
-            if not guest_user.get('is_approved'):
-                updates['is_approved'] = True
-            if not guest_user.get('profile_completed'):
-                updates['profile_completed'] = True
-            if not guest_user.get('is_guest'):
-                updates['is_guest'] = True
-            if (guest_user.get('username') or '').upper() != 'GUEST':
-                updates['username'] = 'GUEST'
-            if updates:
-                users_collection.update_one({'_id': guest_uid}, {'$set': updates})
+        pw_hash = hash_password('Guest@123')
+        synced_users = {}
+        for s in specs:
+            guest_user = users_collection.find_one({'email': s['email']})
+            if not guest_user:
+                res = users_collection.insert_one({
+                    'email': s['email'],
+                    'username': s['username'],
+                    'password': pw_hash,
+                    'role': 'student',
+                    'branch': s['branch'],
+                    'name': s['name'],
+                    'is_approved': True,
+                    'profile_completed': True,
+                    'is_guest': True,
+                    'cred_version': 2,
+                    'created_at': now,
+                    'last_login': now,
+                })
+                guest_uid = res.inserted_id
+            else:
+                guest_uid = guest_user['_id']
+                updates = {}
+                if not verify_password(guest_user.get('password', ''), 'Guest@123'):
+                    updates['password'] = pw_hash
+                if not guest_user.get('is_approved'):
+                    updates['is_approved'] = True
+                if not guest_user.get('profile_completed'):
+                    updates['profile_completed'] = True
+                if not guest_user.get('is_guest'):
+                    updates['is_guest'] = True
+                if (guest_user.get('username') or '').upper() != s['username']:
+                    updates['username'] = s['username']
+                if (guest_user.get('branch') or '') != s['branch']:
+                    updates['branch'] = s['branch']
+                if updates:
+                    users_collection.update_one({'_id': guest_uid}, {'$set': updates})
 
-        existing_st = students_collection.find_one({'user_id': guest_uid})
-        if not existing_st:
-            students_collection.insert_one({
-                'user_id': guest_uid,
-                'student_id': 'GUEST',
-                'name': 'CBS Guest Preview',
-                'email': guest_email,
-                'branch': 'MCA / MBA',
-                'cgpa': 8.6,
-                'tenth_percent': 86.0,
-                'twelfth_percent': 84.5,
-                'ug_percent': 81.2,
-                'backlogs': 0,
-                'skills': ['Business Analytics', 'Python', 'SQL', 'Financial Modeling', 'Communication'],
-                'projects': [
-                    {
-                        'title': 'Campus Placement Analytics Showcase',
-                        'description': 'Read-only preview portfolio illustrating CBS 3i-cell student readiness.',
-                    }
-                ],
-                'is_verified': True,
-                'is_active': True,
-                'is_guest': True,
-                'placement_status': 'Active',
-                'created_at': now,
-            })
+            existing_st = students_collection.find_one({'user_id': guest_uid})
+            if not existing_st:
+                students_collection.insert_one({
+                    'user_id': guest_uid,
+                    'student_id': s['username'],
+                    'name': s['name'],
+                    'email': s['email'],
+                    'contact_email': s['email'],
+                    'branch': s['branch'],
+                    'cgpa': 8.6,
+                    'tenth_percent': 86.0,
+                    'twelfth_percent': 84.5,
+                    'ug_percent': 81.2,
+                    'backlogs': 0,
+                    'skills': s['skills'],
+                    'projects': [
+                        {
+                            'title': f"{s['branch']} Placement Readiness Showcase",
+                            'description': 'Read-only preview portfolio illustrating CBS 3i-cell student workflow.',
+                        }
+                    ],
+                    'is_verified': True,
+                    'is_active': True,
+                    'is_guest': True,
+                    'placement_status': 'Active',
+                    'created_at': now,
+                })
+            elif existing_st.get('branch') != s['branch'] or existing_st.get('student_id') != s['username']:
+                students_collection.update_one(
+                    {'_id': existing_st['_id']},
+                    {'$set': {'branch': s['branch'], 'student_id': s['username'], 'name': s['name'], 'is_guest': True}},
+                )
+            synced_users[s['username']] = users_collection.find_one({'_id': guest_uid})
+
         portal_meta_collection.update_one(
-            {'_id': 'guest_v1_ready'},
+            {'_id': 'guest_v2_ready'},
             {'$set': {'updated_at': now}},
             upsert=True,
         )
-        return users_collection.find_one({'_id': guest_uid})
+        if target_up in synced_users:
+            return synced_users[target_up]
+        return synced_users.get('GUEST')
     except Exception as ge:
         app.logger.warning(f"Guest preview account sync warning: {ge}")
         return None
 
 
 def ensure_branch_division_and_mba_seed_on_boot():
-    """Divide legacy untagged MBA/MCA data cleanly and ensure 40 MBA students exist once per DB."""
+    """Divide legacy untagged MBA/MCA data cleanly and ensure 40 MBA & 36 MCA students use clean names once per DB."""
     try:
-        if portal_meta_collection.find_one({'_id': 'branch_division_v3_ready'}):
+        if portal_meta_collection.find_one({'_id': 'branch_division_v4_ready'}):
             return
         from seed_mba_batch import (
             classify_existing_records,
+            sync_clean_batch_student_names,
             _seed_40_mba_students,
             _seed_mba_and_shared_content,
         )
         classify_existing_records(db)
+        sync_clean_batch_student_names(db)
         if students_collection.count_documents({'branch': 'MBA'}) < 40:
             mba_students = _seed_40_mba_students(db, get_fs())
             _seed_mba_and_shared_content(db, mba_students)
         portal_meta_collection.update_one(
-            {'_id': 'branch_division_v3_ready'},
+            {'_id': 'branch_division_v4_ready'},
             {'$set': {'updated_at': datetime.datetime.now()}},
             upsert=True,
         )
@@ -929,10 +977,16 @@ def login_post():
     # 2. Support common role-scoped aliases / student roll number if not found directly
     if not user:
         if selected_role == 'student':
-            if email in ['guest', 'guest@cbs.edu'] or raw_identifier.upper() == 'GUEST':
-                user = users_collection.find_one({'email': 'guest@cbs.edu'}) or ensure_guest_demo_account()
-            elif email in ['vikram@cbs.edu', 'vikram.patel@cbs.edu', 'vikram']:
-                user = users_collection.find_one({'email': 'student@cbs.edu'})
+            guest_alias_map = {
+                'GUEST': 'guest@cbs.edu',
+                'GUESTMBA': 'guestmba@cbs.edu',
+                'GUESTMCA': 'guestmca@cbs.edu',
+            }
+            ident_upper = raw_identifier.strip().upper()
+            if ident_upper in guest_alias_map or email in guest_alias_map.values():
+                target_uname = ident_upper if ident_upper in guest_alias_map else {v: k for k, v in guest_alias_map.items()}[email]
+                target_g_email = guest_alias_map[target_uname]
+                user = users_collection.find_one({'email': target_g_email}) or ensure_guest_demo_account(target_uname)
             else:
                 # Support login via University Roll Number / Student ID (e.g. 22BCSE101 or P02DR25S126001)
                 st_match = students_collection.find_one({'student_id': {'$regex': f'^{re.escape(raw_identifier)}$', '$options': 'i'}})
@@ -1003,7 +1057,8 @@ def login_post():
         session['user_id'] = str(user['_id'])
         session['role'] = user['role']
         session['email'] = user['email']
-        session['is_guest'] = bool(user.get('is_guest') or (user.get('email') or '').lower() == 'guest@cbs.edu')
+        session['is_guest'] = bool(user.get('is_guest') or (user.get('email') or '').lower() in ('guest@cbs.edu', 'guestmba@cbs.edu', 'guestmca@cbs.edu'))
+        session['guest_label'] = (user.get('username') or 'GUEST').upper() if session['is_guest'] else ''
         session['admin_level'] = user.get('admin_level', None)  # For admin hierarchy
         session['assigned_branch'] = normalize_admin_assigned_branch(user.get('assigned_branch')) if user['role'] == 'admin' else None
         if user['role'] == 'admin' and session['admin_level'] in ('super_admin', 'admin'):
@@ -1726,7 +1781,7 @@ def forgot_password():
 
         if user:
             target_email = (user.get('email') or '').strip().lower()
-            if user.get('is_guest') or target_email == 'guest@cbs.edu':
+            if user.get('is_guest') or target_email in ('guest@cbs.edu', 'guestmba@cbs.edu', 'guestmca@cbs.edu'):
                 flash("GUEST preview account password is fixed and cannot be reset.", "warning")
                 return redirect(url_for('login'))
             user_name = user.get('name') or user.get('full_name') or target_email
@@ -2344,9 +2399,12 @@ def _get_admin_branch_context():
 
 
 def _get_student_branch(student, user=None):
-    """Return normalized 'MBA', 'MCA', or 'ALL' (for GUEST preview account)."""
-    if session.get('is_guest') or (user and user.get('is_guest')) or (student and student.get('is_guest')):
-        return 'ALL'
+    """Return normalized 'MBA', 'MCA', or 'ALL' (for GUEST preview accounts)."""
+    is_g = bool(session.get('is_guest') or (user and user.get('is_guest')) or (student and student.get('is_guest')))
+    if is_g:
+        raw_b = (student.get('branch') if student else '') or (user.get('branch') if user else '')
+        sid_v = (student.get('student_id') if student else '') or (user.get('username') if user else '')
+        return normalize_branch_code(raw_b, is_guest=True, student_id=sid_v) or 'ALL'
     if not student:
         return ''
     acad = student.get('academic') if isinstance(student.get('academic'), dict) else {}
@@ -3364,12 +3422,12 @@ def view_login_history():
     return render_template('admin/login_history.html', logs=logs)
 
 def _student_id_sort_key(sid_raw):
-    """Sort student IDs ascending from 01..N, placing empty IDs and GUEST preview at the end."""
+    """Sort student IDs ascending from 01..N, placing empty IDs and GUEST previews at the end."""
     sid = str(sid_raw or '').strip().upper()
     if not sid or sid == 'N/A':
-        return (2, 999999, sid)
-    if sid == 'GUEST':
-        return (3, 999999, sid)
+        return (2, 999999, '', sid)
+    if sid in ('GUEST', 'GUESTMBA', 'GUESTMCA'):
+        return (3, 999999, sid, sid)
     m = re.search(r'(\d+)$', sid)
     if m:
         prefix = sid[:m.start()]

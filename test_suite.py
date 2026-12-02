@@ -24,7 +24,7 @@ class TestPlacementPortal(unittest.TestCase):
 
     def test_03_student_login_and_dashboard(self):
         login_res = self.client.post('/login', data={
-            'email': 'vikram.patel.mca@gmail.com',
+            'email': 'pradeep.kulkarni.mca@gmail.com',
             'password': 'CbsStudent#MCA2026$',
             'role': 'student'
         }, follow_redirects=True)
@@ -53,7 +53,7 @@ class TestPlacementPortal(unittest.TestCase):
         # Student Profile
         prof_res = self.client.get(prof_url)
         self.assertEqual(prof_res.status_code, 200)
-        self.assertIn(b'Vikram Patel', prof_res.data)
+        self.assertIn(b'Pradeep Kulkarni', prof_res.data)
         print("✓ Student Profile page displays student details")
 
         # Student Announcements

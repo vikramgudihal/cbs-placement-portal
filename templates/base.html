@@ -539,7 +539,7 @@
         <div role="status" style="margin-bottom: 1rem; padding: 0.7rem 1rem; border-radius: 12px; background: linear-gradient(135deg, #eff6ff, #dbeafe); border: 1px solid #93c5fd; color: #1e3a8a; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.84rem; font-weight: 600;">
           <div style="display: flex; align-items: center; gap: 0.5rem;">
             <i class="ph-bold ph-eye" style="font-size: 1.05rem; color: #2563eb;"></i>
-            <span><strong>GUEST Read-Only Preview Mode</strong> — You can explore the Student Portal freely; editing, uploading, and submitting are disabled.</span>
+            <span><strong>{{ session.get('guest_label') or 'GUEST' }} Read-Only Preview Mode</strong> — You can explore the Student Portal freely; editing, uploading, and submitting are disabled.</span>
           </div>
           <a href="{{ url_for('signup') }}" style="color: #1d4ed8; font-weight: 800; text-decoration: underline; white-space: nowrap;">Create Student Account &rarr;</a>
         </div>
