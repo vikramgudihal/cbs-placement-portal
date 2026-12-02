@@ -169,10 +169,17 @@
       return;
     }
 
-    const stages = ['Applied', 'Shortlisted', 'GD', 'Interview', 'Selected', 'Rejected'];
     const rowsHtml = list.map(a => {
       const bColor = a.branch === 'MBA' ? 'background:#ede9fe;color:#5b21b6;' : (a.branch === 'MCA' ? 'background:#dcfce7;color:#166534;' : 'background:#f1f5f9;color:#334155;');
-      const opts = stages.map(st => `<option value="${st}" ${a.status === st ? 'selected' : ''}>${st}</option>`).join('');
+      const sColors = {
+        'Selected': 'background:#dcfce7;color:#166534;',
+        'Shortlisted': 'background:#dbeafe;color:#1e40af;',
+        'GD': 'background:#fef3c7;color:#92400e;',
+        'Interview': 'background:#e0e7ff;color:#3730a3;',
+        'Rejected': 'background:#fee2e2;color:#991b1b;',
+        'Applied': 'background:#f1f5f9;color:#334155;'
+      };
+      const stStyle = sColors[a.status] || sColors['Applied'];
       const resumeLink = a.resume_url
         ? `<a href="${a.resume_url}" target="_blank" style="display:inline-flex;align-items:center;gap:0.25rem;padding:0.25rem 0.55rem;border-radius:7px;background:#eff6ff;color:#1d4ed8;font-weight:700;font-size:0.75rem;text-decoration:none;"><i class="ph-bold ph-file-pdf"></i> Resume</a>`
         : '<span style="color:var(--text-muted);font-size:0.75rem;">No PDF</span>';
@@ -185,13 +192,9 @@
           </td>
           <td data-label="Branch"><span style="padding:0.18rem 0.55rem;border-radius:9999px;font-weight:800;font-size:0.73rem;${bColor}">${a.branch}</span></td>
           <td data-label="CGPA"><strong>${a.cgpa}</strong></td>
+          <td data-label="Status"><span style="padding:0.2rem 0.6rem;border-radius:9999px;font-weight:800;font-size:0.73rem;${stStyle}">${a.status || 'Applied'}</span></td>
           <td data-label="Applied"><span style="font-size:0.76rem;color:var(--text-muted);">${a.applied_at}</span></td>
           <td data-label="Resume">${resumeLink}</td>
-          <td data-label="Stage">
-            <select onchange="updateLiveApplicantStage('${a._id}', this)" style="padding:0.32rem 0.5rem;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text-main);font-size:0.78rem;font-weight:700;">
-              ${opts}
-            </select>
-          </td>
         </tr>
       `;
     }).join('');
@@ -204,35 +207,14 @@
             <th>Candidate</th>
             <th>Branch</th>
             <th>CGPA</th>
+            <th>Status</th>
             <th>Applied</th>
             <th>Resume</th>
-            <th>Update Stage</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
     `;
-  }
-
-  async function updateLiveApplicantStage(appId, selectEl) {
-    const newStatus = selectEl.value;
-    const formData = new FormData();
-    formData.append('csrf_token', "{{ csrf_token() }}");
-    formData.append('status', newStatus);
-    try {
-      const resp = await fetch(`/admin/applications/update/${appId}`, {
-        method: 'POST',
-        headers: { 'X-Requested-With': 'XMLHttpRequest' },
-        body: formData
-      });
-      const res = await resp.json();
-      if (res && res.success) {
-        const found = _liveApplicantsCache.find(x => x._id === appId);
-        if (found) found.status = newStatus;
-      }
-    } catch (e) {
-      alert('Could not update status right now.');
-    }
   }
 
   function closeLiveApplicantsModal() {

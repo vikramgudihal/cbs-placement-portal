@@ -113,11 +113,6 @@
     <!-- Branch Filter -->
     <select id="branchFilter" autocomplete="off" class="form-control" style="flex: 1 1 125px; min-width: 0; max-width: 100%; padding: 0.55rem 0.85rem; font-size: 0.85rem;" onchange="applyFilters()">
       <option value="" selected>All Branches</option>
-      <option value="CSE">CSE</option>
-      <option value="ECE">ECE</option>
-      <option value="IT">IT</option>
-      <option value="MECH">MECH</option>
-      <option value="CIVIL">CIVIL</option>
       <option value="MBA">MBA</option>
       <option value="MCA">MCA</option>
     </select>
@@ -1203,25 +1198,16 @@
       </div>
 
       <div class="form-group" style="margin-bottom:1rem;">
-        <label class="form-label" style="font-weight:700;">Eligible Branches</label>
-        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:0.5rem; background:rgba(0,0,0,0.02); padding:0.75rem; border-radius:8px; border:1px solid var(--border);">
-          <label style="font-size:0.85rem; display:flex; align-items:center; gap:0.35rem;">
-            <input type="checkbox" name="branches" value="CSE" checked /> CSE
+        <label class="form-label" style="font-weight:700;">Eligible Departments</label>
+        <div style="display:flex; flex-wrap:wrap; gap:1rem; background:rgba(0,0,0,0.02); padding:0.75rem; border-radius:8px; border:1px solid var(--border);">
+          <label style="font-size:0.85rem; display:flex; align-items:center; gap:0.35rem; font-weight:700;">
+            <input type="checkbox" name="branches" value="MBA" checked /> MBA
           </label>
-          <label style="font-size:0.85rem; display:flex; align-items:center; gap:0.35rem;">
-            <input type="checkbox" name="branches" value="ECE" checked /> ECE
+          <label style="font-size:0.85rem; display:flex; align-items:center; gap:0.35rem; font-weight:700;">
+            <input type="checkbox" name="branches" value="MCA" checked /> MCA
           </label>
-          <label style="font-size:0.85rem; display:flex; align-items:center; gap:0.35rem;">
-            <input type="checkbox" name="branches" value="IT" checked /> IT
-          </label>
-          <label style="font-size:0.85rem; display:flex; align-items:center; gap:0.35rem;">
-            <input type="checkbox" name="branches" value="MECH" /> MECH
-          </label>
-          <label style="font-size:0.85rem; display:flex; align-items:center; gap:0.35rem;">
-            <input type="checkbox" name="branches" value="CIVIL" /> CIVIL
-          </label>
-          <label style="font-size:0.85rem; display:flex; align-items:center; gap:0.35rem;">
-            <input type="checkbox" name="branches" value="ALL" /> Select All
+          <label style="font-size:0.85rem; display:flex; align-items:center; gap:0.35rem; font-weight:700;">
+            <input type="checkbox" name="branches" value="ALL" /> Both (MBA &amp; MCA)
           </label>
         </div>
       </div>

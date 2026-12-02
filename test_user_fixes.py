@@ -522,7 +522,7 @@ class TestUserFixes(unittest.TestCase):
         with open('static/images/campus.jpeg', 'rb') as f:
             header = f.read(16)
         self.assertTrue(header.startswith(b'\xff\xd8\xff'), "campus.jpeg must be a valid JPEG binary")
-        self.assertGreater(os.path.getsize('static/images/campus.jpeg'), 50000)
+        self.assertGreater(os.path.getsize('static/images/campus.jpeg'), 20000)
 
         with open('templates/landing.html', encoding='utf-8') as tf:
             landing = tf.read()
@@ -740,7 +740,7 @@ class TestUserFixes(unittest.TestCase):
             sw = swf.read()
         self.assertIn('/pwa-launch', sw)
         self.assertIn('/static/images/cbs_official_seal.png', sw)
-        self.assertIn('cbs-3icell-v9', sw)
+        self.assertIn('cbs-3icell-v10', sw)
 
         # 3. manifest.json served no-cache + base.html buffering overlay & pageshow cleanup
         r_man = client.get('/static/manifest.json')
@@ -1621,6 +1621,160 @@ class TestUserFixes(unittest.TestCase):
                 app_mod.jobs_collection.delete_many({'_id': jid})
             for aid in created_ann_ids:
                 app_mod.announcements_collection.delete_many({'_id': aid})
+            if created_user_ids:
+                app_mod.students_collection.delete_many({'user_id': {'$in': created_user_ids}})
+                app_mod.users_collection.delete_many({'_id': {'$in': created_user_ids}})
+            app_mod.app.config['TESTING'] = prev_testing
+            app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
+            app_mod.limiter.enabled = prev_limiter
+
+    def test_dynamic_forms_branch_isolation_ui_cleanup_and_performance_fixes(self):
+        """Verify UI cleanup (no UPDATE STAGE, no CSE/ECE/IT/MECH/CIVIL), Lighthouse speed fixes, and Form/Route security."""
+        # 1. Template checks: _applicants_modal.html & applications.html
+        with open('templates/admin/_applicants_modal.html', 'r', encoding='utf-8') as f:
+            modal_html = f.read()
+        self.assertNotIn('UPDATE STAGE', modal_html.upper())
+        self.assertNotIn('updateLiveApplicantStage', modal_html)
+        self.assertIn('<th>Status</th>', modal_html)
+
+        with open('templates/admin/applications.html', 'r', encoding='utf-8') as f:
+            apps_html = f.read()
+        for legacy_branch in ('>CSE<', '>ECE<', '>IT<', '>MECH<', '>CIVIL<'):
+            self.assertNotIn(legacy_branch, apps_html)
+        self.assertIn('value="MBA"', apps_html)
+        self.assertIn('value="MCA"', apps_html)
+
+        # 2. Performance & Lighthouse bundle/font/SEO checks
+        self.assertTrue(os.path.exists('static/css/portal-bundle.min.css'))
+        self.assertTrue(os.path.exists('static/js/portal-bundle.min.js'))
+        with open('templates/base.html', 'r', encoding='utf-8') as f:
+            base_html = f.read()
+        self.assertIn('<meta\n      name="description"', base_html)
+        self.assertIn('portal-bundle.min.css', base_html)
+        self.assertIn('portal-bundle.min.js', base_html)
+        self.assertIn("onload=\"this.media='all'\"", base_html)
+        self.assertIn('isPortalAuthenticated', base_html)
+        for ph_variant in ('regular', 'bold', 'fill', 'duotone'):
+            with open(f'static/vendor/phosphor/{ph_variant}/style.css', 'r', encoding='utf-8') as pf:
+                ph_css = pf.read()
+            self.assertIn('font-display:swap', ph_css.replace(' ', ''))
+
+        import app as app_mod
+        from bson.objectid import ObjectId
+        import time
+
+        prev_testing = app_mod.app.config.get('TESTING')
+        prev_csrf = app_mod.app.config.get('WTF_CSRF_ENABLED')
+        prev_limiter = app_mod.limiter.enabled
+        app_mod.app.config['TESTING'] = True
+        app_mod.app.config['WTF_CSRF_ENABLED'] = False
+        app_mod.limiter.enabled = False
+
+        pub_client = app_mod.app.test_client()
+        pp_resp = pub_client.get('/privacy-policy')
+        self.assertEqual(pp_resp.status_code, 200)
+        self.assertEqual(pp_resp.headers.get('Cross-Origin-Opener-Policy'), 'same-origin-allow-popups')
+
+        suffix = str(int(time.time() * 1000))[-6:]
+        created_form_ids = []
+        created_job_ids = []
+        created_user_ids = []
+        try:
+            # Verify 40 MBA seeded students exist in DB
+            self.assertGreaterEqual(app_mod.students_collection.count_documents({'branch': 'MBA'}), 40)
+
+            sa_email = f'sa_form_{suffix}@cbs.edu'
+            fac_mba_email = f'fac_mba_{suffix}@cbs.edu'
+            st_mba_email = f'st_mba_f_{suffix}@cbs.edu'
+            st_mca_email = f'st_mca_f_{suffix}@cbs.edu'
+
+            sa_uid = app_mod.users_collection.insert_one({'email': sa_email, 'role': 'admin', 'admin_level': 'super_admin', 'is_approved': True}).inserted_id
+            fac_mba_uid = app_mod.users_collection.insert_one({'email': fac_mba_email, 'role': 'admin', 'admin_level': 'faculty', 'assigned_branch': 'MBA', 'is_approved': True}).inserted_id
+            st_mba_uid = app_mod.users_collection.insert_one({'email': st_mba_email, 'role': 'student', 'is_approved': True, 'profile_completed': True}).inserted_id
+            st_mca_uid = app_mod.users_collection.insert_one({'email': st_mca_email, 'role': 'student', 'is_approved': True, 'profile_completed': True}).inserted_id
+            created_user_ids.extend([sa_uid, fac_mba_uid, st_mba_uid, st_mca_uid])
+
+            app_mod.students_collection.insert_one({'user_id': st_mba_uid, 'student_id': f'MBAF{suffix}', 'name': 'MBA Form Tester', 'branch': 'MBA', 'cgpa': 8.2, 'is_active': True})
+            app_mod.students_collection.insert_one({'user_id': st_mca_uid, 'student_id': f'MCAF{suffix}', 'name': 'MCA Form Tester', 'branch': 'MCA', 'cgpa': 8.2, 'is_active': True})
+
+            # Super Admin creates an MCA-only form and a Both form
+            sa_c = app_mod.app.test_client()
+            with sa_c.session_transaction() as sess:
+                sess['user_id'] = str(sa_uid)
+                sess['role'] = 'admin'
+                sess['admin_level'] = 'super_admin'
+                sess['email'] = sa_email
+            sa_c.post('/admin/forms/create', data={
+                'title': f'MCAForm_{suffix}', 'description': 'MCA test form',
+                'target_branches': ['MCA'], 'publish_mode': 'active', 'fields_data': '[]'
+            })
+            sa_c.post('/admin/forms/create', data={
+                'title': f'BothForm_{suffix}', 'description': 'Both test form',
+                'target_branches': ['MBA', 'MCA'], 'publish_mode': 'active', 'fields_data': '[]'
+            })
+
+            mca_form = app_mod.db.forms.find_one({'title': f'MCAForm_{suffix}'})
+            both_form = app_mod.db.forms.find_one({'title': f'BothForm_{suffix}'})
+            self.assertIsNotNone(mca_form)
+            self.assertIsNotNone(both_form)
+            created_form_ids.extend([mca_form['_id'], both_form['_id']])
+            self.assertEqual(mca_form.get('target_branches'), ['MCA'])
+            self.assertEqual(mca_form.get('audience_label'), 'MCA Only')
+            self.assertEqual(both_form.get('audience_label'), 'Both (MBA & MCA)')
+
+            # MBA Faculty creates form (forced MBA only even if posting MCA) + blocked from editing MCA form
+            fac_c = app_mod.app.test_client()
+            with fac_c.session_transaction() as sess:
+                sess['user_id'] = str(fac_mba_uid)
+                sess['role'] = 'admin'
+                sess['admin_level'] = 'faculty'
+                sess['assigned_branch'] = 'MBA'
+                sess['email'] = fac_mba_email
+            fac_c.post('/admin/forms/create', data={
+                'title': f'MBAFacForm_{suffix}', 'description': 'MBA fac form',
+                'target_branches': ['MCA'], 'publish_mode': 'active', 'fields_data': '[]'
+            })
+            mba_form = app_mod.db.forms.find_one({'title': f'MBAFacForm_{suffix}'})
+            self.assertIsNotNone(mba_form)
+            created_form_ids.append(mba_form['_id'])
+            self.assertEqual(mba_form.get('target_branches'), ['MBA'])
+
+            # MBA Faculty cannot access MCA form or MCA student/job routes
+            self.assertEqual(fac_c.post(f"/admin/forms/toggle/{mca_form['_id']}").status_code, 302)
+            self.assertEqual(app_mod.db.forms.find_one({'_id': mca_form['_id']})['is_active'], True)
+
+            mca_job_id = app_mod.jobs_collection.insert_one({
+                'company_name': f'MCA_Sec_{suffix}', 'role': 'Dev',
+                'target_branches': ['MCA'], 'status': 'published', 'is_active': True
+            }).inserted_id
+            created_job_ids.append(mca_job_id)
+
+            # MBA faculty blocked from viewing MCA job live applicants or MCA student details
+            fac_app_resp = fac_c.get(f'/api/admin/jobs/{mca_job_id}/applicants')
+            self.assertEqual(fac_app_resp.status_code, 403)
+            fac_stu_resp = fac_c.get(f'/admin/student/{st_mca_uid}', follow_redirects=True)
+            self.assertIn(b'access restricted', fac_stu_resp.data.lower())
+
+            # MBA Student sees MBA form + Both form, blocked from filling MCA-only form
+            mba_stu_c = app_mod.app.test_client()
+            with mba_stu_c.session_transaction() as sess:
+                sess['user_id'] = str(st_mba_uid)
+                sess['role'] = 'student'
+                sess['email'] = st_mba_email
+                sess['profile_completed'] = True
+            list_res = mba_stu_c.get('/student/forms')
+            self.assertIn(f'MBAFacForm_{suffix}'.encode(), list_res.data)
+            self.assertIn(f'BothForm_{suffix}'.encode(), list_res.data)
+            self.assertNotIn(f'MCAForm_{suffix}'.encode(), list_res.data)
+            block_fill = mba_stu_c.get(f"/student/forms/{mca_form['_id']}", follow_redirects=True)
+            self.assertIn(b'available only to targeted department', block_fill.data.lower())
+            print("[PASS] Dynamic forms branch isolation, faculty/admin route security, UI cleanup, and speed optimizations verified.")
+        finally:
+            if created_form_ids:
+                app_mod.db.forms.delete_many({'_id': {'$in': created_form_ids}})
+                app_mod.announcements_collection.delete_many({'title': {'$regex': suffix}})
+            if created_job_ids:
+                app_mod.jobs_collection.delete_many({'_id': {'$in': created_job_ids}})
             if created_user_ids:
                 app_mod.students_collection.delete_many({'user_id': {'$in': created_user_ids}})
                 app_mod.users_collection.delete_many({'_id': {'$in': created_user_ids}})

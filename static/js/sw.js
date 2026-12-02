@@ -1,8 +1,10 @@
-const CACHE_NAME = 'cbs-3icell-v9';
+const CACHE_NAME = 'cbs-3icell-v10';
 const PRECACHE_ASSETS = [
     '/pwa-launch',
     '/',
     '/offline',
+    '/static/css/portal-bundle.min.css',
+    '/static/js/portal-bundle.min.js',
     '/static/css/style.css',
     '/static/css/app-layout.css',
     '/static/css/responsive-suite.css',

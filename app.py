@@ -145,6 +145,9 @@ app.config.update(
 
 @app.after_request
 def add_performance_headers(response):
+    response.headers.setdefault('Cross-Origin-Opener-Policy', 'same-origin-allow-popups')
+    if _is_vercel_https or request.is_secure:
+        response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
     if request.path.startswith('/static/'):
         if request.path.endswith('sw.js') or request.path.endswith('manifest.json'):
             response.headers['Cache-Control'] = 'no-cache, max-age=0, must-revalidate'
@@ -216,10 +219,14 @@ forms_collection = db['forms']
 form_responses_collection = db['form_responses']
 password_requests_collection = db['password_requests']
 
+portal_meta_collection = db['portal_meta']
+
 # Production Index Optimization
-def ensure_production_indexes():
+def ensure_production_indexes(force=False):
     """Ensure database performance and integrity under high concurrent placement traffic."""
     try:
+        if not force and portal_meta_collection.find_one({'_id': 'indexes_v2_ready'}):
+            return
         users_collection.create_index("email", unique=True)
         users_collection.create_index([("role", 1), ("is_approved", 1)])
         users_collection.create_index([("created_at", -1)])
@@ -238,14 +245,22 @@ def ensure_production_indexes():
         jobs_collection.create_index([('created_at', -1)])
         jobs_collection.create_index([('expires_at', 1)])
         jobs_collection.create_index([('drive_date', 1)])
+        jobs_collection.create_index([('target_branches', 1)])
         jobs_collection.create_index([('company_name', 'text'), ('role', 'text'), ('description', 'text')])
 
         announcements_collection.create_index([('status', 1)])
         announcements_collection.create_index([('created_at', -1)])
         announcements_collection.create_index([('expires_at', 1)])
+        announcements_collection.create_index([('target_branches', 1)])
 
+        forms_collection.create_index([('target_branches', 1)])
         notifications_collection.create_index([('user_id', 1), ('is_read', 1), ('created_at', -1)])
         login_logs_collection.create_index([('user_id', 1), ('login_time', -1)])
+        portal_meta_collection.update_one(
+            {'_id': 'indexes_v2_ready'},
+            {'$set': {'updated_at': datetime.datetime.now()}},
+            upsert=True,
+        )
     except Exception as e:
         app.logger.warning(f"Production index creation warning: {e}")
 
@@ -254,14 +269,15 @@ ensure_production_indexes()
 # Production Database Auto-Synchronizer on Boot
 def sync_production_credentials_on_boot():
     """
-    Guarantees that the active database (whether Render's MongoDB Atlas cluster
-    or local dev instance) automatically synchronizes with the latest strong enterprise credentials.
-    Runs idempotently on application startup.
+    Guarantees that the active database automatically synchronizes enterprise credentials
+    on initial setup, then short-circuits via portal_meta to keep serverless cold starts fast.
     """
     try:
+        if portal_meta_collection.find_one({'_id': 'creds_v2_ready'}):
+            return
         from utils.auth import hash_password, verify_password
 
-        # 1. Check if database is empty (e.g., brand new Atlas cluster on Render)
+        # 1. Check if database is empty (e.g., brand new Atlas cluster)
         total_users = users_collection.count_documents({})
         if total_users == 0:
             app.logger.info("Empty database detected on boot. Seeding initial CBS placement records...")
@@ -320,6 +336,11 @@ def sync_production_credentials_on_boot():
                     {'$set': {'cred_version': 2}}
                 )
 
+        portal_meta_collection.update_one(
+            {'_id': 'creds_v2_ready'},
+            {'$set': {'updated_at': datetime.datetime.now()}},
+            upsert=True,
+        )
         app.logger.info("Online database credentials synchronized with latest enterprise keys.")
     except Exception as e:
         app.logger.warning(f"Credentials boot sync warning: {e}")
@@ -327,6 +348,8 @@ def sync_production_credentials_on_boot():
 def ensure_guest_demo_account():
     """Ensure the read-only GUEST student showcase account (GUEST / Guest@123) exists cleanly."""
     try:
+        if portal_meta_collection.find_one({'_id': 'guest_v1_ready'}) and users_collection.find_one({'email': 'guest@cbs.edu'}, {'_id': 1}):
+            return users_collection.find_one({'email': 'guest@cbs.edu'})
         from utils.auth import hash_password, verify_password
         now = datetime.datetime.now()
         guest_email = 'guest@cbs.edu'
@@ -388,6 +411,11 @@ def ensure_guest_demo_account():
                 'placement_status': 'Active',
                 'created_at': now,
             })
+        portal_meta_collection.update_one(
+            {'_id': 'guest_v1_ready'},
+            {'$set': {'updated_at': now}},
+            upsert=True,
+        )
         return users_collection.find_one({'_id': guest_uid})
     except Exception as ge:
         app.logger.warning(f"Guest preview account sync warning: {ge}")
@@ -2076,6 +2104,11 @@ def view_student_details(user_id):
             flash("Student not found", "error")
             return redirect(url_for('manage_users'))
 
+        allowed, ctx = _can_admin_access_student(student)
+        if not allowed:
+            flash(f"Access Restricted: Faculty coordinators for {ctx['assigned_branch']} can only view {ctx['assigned_branch']} candidates.", "error")
+            return redirect(url_for('all_students_list'))
+
         _normalize_student_doc_skills(student)
         return render_template('admin/student_details.html', user=user, student=student)
     except Exception as e:
@@ -2274,6 +2307,23 @@ def _get_student_branch(student, user=None):
     acad = student.get('academic') if isinstance(student.get('academic'), dict) else {}
     pg = acad.get('pg') if isinstance(acad.get('pg'), dict) else {}
     return normalize_branch_code(student.get('branch'), pg_degree=pg.get('degree'), pg_branch=pg.get('branch'))
+
+
+def _can_admin_access_item(item_doc):
+    """Enforce strict branch boundary for branch-locked Faculty Coordinators."""
+    ctx = _get_admin_branch_context()
+    if not ctx['locked_branch']:
+        return True, ctx
+    return is_visible_to_branch(item_doc, ctx['assigned_branch']), ctx
+
+
+def _can_admin_access_student(student_doc):
+    """Enforce strict student branch boundary for branch-locked Faculty Coordinators."""
+    ctx = _get_admin_branch_context()
+    if not ctx['locked_branch']:
+        return True, ctx
+    st_branch = _get_student_branch(student_doc)
+    return (st_branch == ctx['assigned_branch']), ctx
 
 
 def _query_students_by_target_branches(target_branches, min_cgpa=0.0):
@@ -2658,13 +2708,17 @@ def approve_student(user_id):
         return redirect(url_for('admin_dashboard'))
     
     try:
+        student = students_collection.find_one({'user_id': ObjectId(user_id)})
+        if student and not _can_admin_access_student(student):
+            flash("Access Denied: You can only approve students in your assigned department.", "error")
+            return redirect(url_for('manage_users'))
+
         users_collection.update_one(
             {'_id': ObjectId(user_id)},
             {'$set': {'is_approved': True, 'approved_at': datetime.datetime.now(), 'approved_by': session['email']}}
         )
         
         # Send notification to student
-        student = students_collection.find_one({'user_id': ObjectId(user_id)})
         if student:
             notifications_collection.insert_one({
                 'user_id': ObjectId(user_id),
@@ -2704,6 +2758,11 @@ def reject_student(user_id):
         return redirect(url_for('admin_dashboard'))
     
     try:
+        student = students_collection.find_one({'user_id': ObjectId(user_id)})
+        if student and not _can_admin_access_student(student):
+            flash("Access Denied: You can only reject students in your assigned department.", "error")
+            return redirect(url_for('manage_users'))
+
         user_doc = users_collection.find_one({'_id': ObjectId(user_id)}, {'email': 1, 'name': 1})
         users_collection.delete_one({'_id': ObjectId(user_id)})
         students_collection.delete_one({'user_id': ObjectId(user_id)})
@@ -2740,6 +2799,15 @@ def approve_user(user_id):
         user = users_collection.find_one({'_id': ObjectId(user_id)})
         if not user:
             flash("User not found.", "error")
+            return redirect(request.referrer or url_for('admin_dashboard'))
+
+        if user.get('role') == 'student':
+            st_check = students_collection.find_one({'user_id': ObjectId(user_id)})
+            if st_check and not _can_admin_access_student(st_check):
+                flash("Access Denied: You can only approve students in your assigned department.", "error")
+                return redirect(request.referrer or url_for('admin_dashboard'))
+        elif session.get('admin_level') != 'super_admin':
+            flash("Only Super Admin can approve staff or admin accounts.", "error")
             return redirect(request.referrer or url_for('admin_dashboard'))
         
         users_collection.update_one(
@@ -3013,6 +3081,10 @@ def toggle_verify_student(user_id):
         if not student:
             flash("Student profile not found.", "error")
             return redirect(request.referrer or url_for('manage_users'))
+        allowed, ctx = _can_admin_access_student(student)
+        if not allowed:
+            flash(f"Access Restricted: Only {ctx['assigned_branch']} students can be verified by your department account.", "error")
+            return redirect(request.referrer or url_for('all_students_list'))
             
         new_status = not student.get('is_verified', False)
         update_data = {
@@ -3321,7 +3393,9 @@ def api_job_applicants(job_id):
     if not job:
         return jsonify({'success': False, 'error': 'Drive not found'}), 404
 
-    branch_ctx = _get_admin_branch_context()
+    allowed, branch_ctx = _can_admin_access_item(job)
+    if not allowed:
+        return jsonify({'success': False, 'error': f"Access restricted to {branch_ctx['assigned_branch']} drives."}), 403
     branch_filter = request.args.get('branch')
     active_branch = normalize_admin_assigned_branch(branch_filter) if branch_filter else branch_ctx['active_branch']
     if branch_ctx['locked_branch']:
@@ -3392,6 +3466,12 @@ def api_job_applicants(job_id):
 @app.route('/admin/jobs/delete/<job_id>', methods=['POST'])
 @login_required(role='admin')
 def delete_job(job_id):
+    job = jobs_collection.find_one({'_id': ObjectId(job_id)})
+    if job:
+        allowed, ctx = _can_admin_access_item(job)
+        if not allowed:
+            flash(f"Access Restricted: Faculty for {ctx['assigned_branch']} cannot delete other department drives.", "error")
+            return redirect(url_for('manage_jobs'))
     jobs_collection.delete_one({'_id': ObjectId(job_id)})
     # Also delete associated applications
     applications_collection.delete_many({'job_id': ObjectId(job_id)})
@@ -3411,9 +3491,13 @@ def publish_job(job_id):
             flash("Job not found", "error")
             return redirect(url_for('manage_jobs'))
         
-        # Check authorization
+        # Check authorization & branch boundary
         if str(job.get('created_by_id')) != session.get('user_id') and session.get('admin_level') not in ['super_admin', 'admin', 'faculty']:
             flash("You don't have permission to publish this job", "error")
+            return redirect(url_for('manage_jobs'))
+        allowed, ctx = _can_admin_access_item(job)
+        if not allowed:
+            flash(f"Access Restricted: Faculty for {ctx['assigned_branch']} cannot publish other department drives.", "error")
             return redirect(url_for('manage_jobs'))
         
         # Ensure expires_at is in the future so auto_expire_jobs() does not immediately re-expire it
@@ -3628,11 +3712,12 @@ def edit_job(job_id):
             flash("Job not found", "error")
             return redirect(url_for('manage_jobs'))
 
-        # Authorization: allow if author or super_admin/faculty
+        # Authorization & strict branch boundary check
         admin_level = session.get('admin_level')
-        if str(job_obj.get('created_by_id')) != session.get('user_id') and admin_level not in ['super_admin', 'faculty']:
-            # allow admins with proper level
-            pass
+        allowed, branch_ctx = _can_admin_access_item(job_obj)
+        if not allowed:
+            flash(f"Access Restricted: Faculty for {branch_ctx['assigned_branch']} cannot edit other department drives.", "error")
+            return redirect(url_for('manage_jobs'))
 
         # Update fields
         company = request.form.get('company')
@@ -3843,6 +3928,12 @@ def manage_announcements():
 @app.route('/admin/announcements/delete/<ann_id>', methods=['POST'])
 @login_required(role='admin')
 def delete_announcement(ann_id):
+    ann = announcements_collection.find_one({'_id': ObjectId(ann_id)})
+    if ann:
+        allowed, ctx = _can_admin_access_item(ann)
+        if not allowed:
+            flash(f"Access Restricted: Faculty for {ctx['assigned_branch']} cannot delete other department notices.", "error")
+            return redirect(url_for('manage_announcements'))
     announcements_collection.delete_one({'_id': ObjectId(ann_id)})
     flash("Announcement deleted", "success")
     return redirect(url_for('manage_announcements'))
@@ -3856,10 +3947,14 @@ def edit_announcement(ann_id):
         if not ann:
             flash("Announcement not found", "error")
             return redirect(url_for('manage_announcements'))
-        
-        # Check authorization
-        if ann.get('created_by_id') != ObjectId(session['user_id']) and session.get('admin_level') != 'super_admin':
+
+        # Check authorization & branch boundary
+        if ann.get('created_by_id') != ObjectId(session['user_id']) and session.get('admin_level') not in ['super_admin', 'admin', 'faculty']:
             flash("You don't have permission to edit this announcement", "error")
+            return redirect(url_for('manage_announcements'))
+        allowed, ctx = _can_admin_access_item(ann)
+        if not allowed:
+            flash(f"Access Restricted: Faculty for {ctx['assigned_branch']} cannot edit other department notices.", "error")
             return redirect(url_for('manage_announcements'))
         
         # Update fields
@@ -3969,9 +4064,13 @@ def publish_announcement(ann_id):
             flash("Announcement not found", "error")
             return redirect(url_for('manage_announcements'))
         
-        # Check authorization
-        if ann.get('created_by_id') != ObjectId(session['user_id']) and session.get('admin_level') != 'super_admin':
+        # Check authorization & branch boundary
+        if ann.get('created_by_id') != ObjectId(session['user_id']) and session.get('admin_level') not in ['super_admin', 'admin', 'faculty']:
             flash("You don't have permission to publish this announcement", "error")
+            return redirect(url_for('manage_announcements'))
+        allowed, ctx = _can_admin_access_item(ann)
+        if not allowed:
+            flash(f"Access Restricted: Faculty for {ctx['assigned_branch']} cannot publish other department notices.", "error")
             return redirect(url_for('manage_announcements'))
         
         # Publish the announcement
@@ -4331,8 +4430,9 @@ def respond_application(app_id):
 @app.route('/admin/export/students')
 @login_required(role='admin')
 def export_students():
-    # Fetch all students
-    students = list(students_collection.find())
+    branch_ctx = _get_admin_branch_context()
+    query = student_branch_query(branch_ctx['active_branch'])
+    students = list(students_collection.find(query))
     return generate_student_export(students)
 
 @app.route('/admin/export/applications')
@@ -4657,6 +4757,10 @@ def view_job_applications(job_id):
     if not job:
         flash("Job not found", "error")
         return redirect(url_for('manage_jobs'))
+    allowed, ctx = _can_admin_access_item(job)
+    if not allowed:
+        flash(f"Access Restricted: Faculty for {ctx['assigned_branch']} cannot view other department drive applicants.", "error")
+        return redirect(url_for('manage_jobs'))
     
     # Get applications for this job (sorted newest applicant first)
     pipeline = [
@@ -4729,8 +4833,10 @@ def export_job_applications(job_id):
     if not job:
         flash("Job not found", "error")
         return redirect(url_for('manage_jobs'))
-    
-    # Get applications for this job
+    allowed, ctx = _can_admin_access_item(job)
+    if not allowed:
+        flash(f"Access Restricted: Faculty for {ctx['assigned_branch']} cannot export other department drive applicants.", "error")
+        return redirect(url_for('manage_jobs'))
     pipeline = [
         {'$match': {'job_id': ObjectId(job_id)}},
         {
@@ -4828,6 +4934,16 @@ def update_application_status(app_id):
         update_fields['exit_deadline'] = now + datetime.timedelta(days=2)
 
     app_doc = applications_collection.find_one({'_id': ObjectId(app_id)})
+    if app_doc and app_doc.get('student_id'):
+        st_rec = students_collection.find_one({'user_id': app_doc['student_id']})
+        if st_rec:
+            allowed, ctx = _can_admin_access_student(st_rec)
+            if not allowed:
+                msg = f"Access Restricted: Faculty for {ctx['assigned_branch']} cannot update stages for other department candidates."
+                if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                    return jsonify({'success': False, 'error': msg}), 403
+                flash(msg, "error")
+                return redirect(request.referrer or url_for('view_applications'))
     applications_collection.update_one(
         {'_id': ObjectId(app_id)},
         {'$set': update_fields}
@@ -4912,6 +5028,23 @@ def batch_status_update():
             pass
 
     if obj_ids:
+        branch_ctx = _get_admin_branch_context()
+        if branch_ctx.get('is_locked') and branch_ctx.get('locked_branch') in SUPPORTED_BRANCHES:
+            allowed_apps = list(applications_collection.find({'_id': {'$in': obj_ids}}, {'_id': 1, 'student_id': 1, 'branch': 1}))
+            allowed_sids = [a.get('student_id') for a in allowed_apps if a.get('student_id')]
+            st_map = {
+                s['user_id']: normalize_branch_code(s.get('branch'))
+                for s in students_collection.find({'user_id': {'$in': allowed_sids}}, {'user_id': 1, 'branch': 1})
+            }
+            locked_br = branch_ctx['locked_branch']
+            obj_ids = [
+                a['_id'] for a in allowed_apps
+                if (st_map.get(a.get('student_id')) or normalize_branch_code(a.get('branch'))) == locked_br
+            ]
+        if not obj_ids:
+            flash("Access Denied: Selected applications belong outside your assigned department.", "error")
+            return redirect(request.referrer or url_for('view_applications'))
+
         now = datetime.datetime.now()
         deadline = now + datetime.timedelta(days=2)
         update_fields = {'status': new_status, 'updated_at': now}
@@ -5020,13 +5153,27 @@ def bulk_advance_applications():
         return redirect(request.referrer or url_for('view_applications'))
 
     matched_user_ids = set()
-    found_students = list(students_collection.find({'student_id': {'$in': tokens}}))
+    branch_ctx = _get_admin_branch_context()
+    student_filter = {'student_id': {'$in': tokens}}
+    if branch_ctx.get('is_locked') and branch_ctx.get('locked_branch') in SUPPORTED_BRANCHES:
+        student_filter.update(student_branch_query(branch_ctx['locked_branch']))
+    found_students = list(students_collection.find(student_filter))
     for s in found_students:
         matched_user_ids.add(s['user_id'])
         
     found_users = list(users_collection.find({'email': {'$in': tokens}}))
-    for u in found_users:
-        matched_user_ids.add(u['_id'])
+    if found_users:
+        email_uids = [u['_id'] for u in found_users]
+        if branch_ctx.get('is_locked') and branch_ctx.get('locked_branch') in SUPPORTED_BRANCHES:
+            allowed_by_branch = {
+                s['user_id'] for s in students_collection.find(
+                    {'user_id': {'$in': email_uids}, **student_branch_query(branch_ctx['locked_branch'])},
+                    {'user_id': 1}
+                )
+            }
+            matched_user_ids.update(allowed_by_branch)
+        else:
+            matched_user_ids.update(email_uids)
 
     if not matched_user_ids:
         flash(f"No students found matching the provided {len(tokens)} identifiers.", "error")
@@ -5196,15 +5343,20 @@ def export_eligible_students(job_id):
     if not job:
         flash("Job not found", "error")
         return redirect(url_for('manage_jobs'))
+    allowed, ctx = _can_admin_access_item(job)
+    if not allowed:
+        flash(f"Access Restricted: Faculty for {ctx['assigned_branch']} cannot view other department drive applicants.", "error")
+        return redirect(url_for('manage_jobs'))
         
-    min_cgpa = job.get('min_cgpa', 0.0)
-    
-    # Find active students with CGPA >= min_cgpa
+    min_cgpa = float(job.get('min_cgpa') or 0.0)
     query = {'is_active': True}
     if min_cgpa > 0:
         query['cgpa'] = {'$gte': min_cgpa}
-        
-    students = list(students_collection.find(query))
+
+    students = [
+        st for st in students_collection.find(query)
+        if is_visible_to_branch(job, _get_student_branch(st))
+    ]
     
     # Generate CSV
     si = StringIO()
@@ -5740,6 +5892,10 @@ def admin_student_placement_exit(user_id):
         student = students_collection.find_one({'user_id': uid})
         if not student:
             flash("Student record not found.", "error")
+            return redirect(request.referrer or url_for('all_students_list'))
+        allowed, ctx = _can_admin_access_student(student)
+        if not allowed:
+            flash(f"Access Restricted: Only {ctx['assigned_branch']} candidates can be managed by your account.", "error")
             return redirect(request.referrer or url_for('all_students_list'))
 
         now = datetime.datetime.now()

@@ -407,6 +407,8 @@
     </div>
   </section>
 
+  {% include '_branch_switcher.html' %}
+
   <!-- ============================================================
        2. LIST / TABLE VIEW CONTAINER
        ============================================================ -->
@@ -432,6 +434,9 @@
                 <div>
                   <div class="form-title-text">{{ form.title }}</div>
                   <div class="form-desc-text">{{ form.description or 'No description provided' }}</div>
+                  <span style="display:inline-flex;align-items:center;gap:0.25rem;margin-top:0.35rem;padding:0.15rem 0.55rem;border-radius:9999px;font-size:0.7rem;font-weight:800;background:#ede9fe;color:#5b21b6;">
+                    <i class="ph-bold ph-git-branch"></i> {{ form.audience_label or 'Both (MBA & MCA)' }}
+                  </span>
                 </div>
               </div>
             </td>
@@ -529,6 +534,11 @@
           </div>
           <div class="form-desc-text" style="line-height: 1.5; color: var(--text-muted); font-size: 0.82rem;">
             {{ form.description or 'No description provided' }}
+          </div>
+          <div style="margin-top: 0.5rem;">
+            <span style="display:inline-flex;align-items:center;gap:0.25rem;padding:0.16rem 0.55rem;border-radius:9999px;font-size:0.7rem;font-weight:800;background:#ede9fe;color:#5b21b6;">
+              <i class="ph-bold ph-git-branch"></i> {{ form.audience_label or 'Both (MBA & MCA)' }}
+            </span>
           </div>
         </div>
 

@@ -33,35 +33,38 @@
       href="{{ url_for('static', filename='images/apple-touch-icon.png') }}?v={{ asset_version }}"
     />
     <title>{% block title %}CBS 3i-cell{% endblock %}</title>
+    <meta
+      name="description"
+      content="{% block meta_description %}CBS 3i-cell — Chetan Business School, Hubballi Official Campus Placement, Internship & Industry Interface Portal for MBA and MCA cohorts.{% endblock %}"
+    />
 
-    <!-- Fonts -->
+    <!-- Fonts (Non-render-blocking async load) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
 
-    <!-- Phosphor Icons (Local Bundled Vendor Assets — Zero Render-Blocking CDN Redundancy) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/phosphor/regular/style.css') }}?v={{ asset_version }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/phosphor/bold/style.css') }}?v={{ asset_version }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/phosphor/fill/style.css') }}?v={{ asset_version }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/phosphor/duotone/style.css') }}?v={{ asset_version }}" />
+    <!-- Phosphor Icons (Non-render-blocking local bundled styles) -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/phosphor/regular/style.css') }}?v={{ asset_version }}" media="print" onload="this.media='all'" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/phosphor/bold/style.css') }}?v={{ asset_version }}" media="print" onload="this.media='all'" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/phosphor/fill/style.css') }}?v={{ asset_version }}" media="print" onload="this.media='all'" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/phosphor/duotone/style.css') }}?v={{ asset_version }}" media="print" onload="this.media='all'" />
+    <noscript>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" />
+      <link rel="stylesheet" href="{{ url_for('static', filename='vendor/phosphor/regular/style.css') }}?v={{ asset_version }}" />
+      <link rel="stylesheet" href="{{ url_for('static', filename='vendor/phosphor/bold/style.css') }}?v={{ asset_version }}" />
+      <link rel="stylesheet" href="{{ url_for('static', filename='vendor/phosphor/fill/style.css') }}?v={{ asset_version }}" />
+      <link rel="stylesheet" href="{{ url_for('static', filename='vendor/phosphor/duotone/style.css') }}?v={{ asset_version }}" />
+    </noscript>
 
-    <!-- Base / Global styles -->
+    <!-- Single Minified Enterprise CSS Bundle (style + app-layout + responsive-suite) -->
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/style.css') }}?v={{ asset_version }}"
-    />
-    <!-- Master Enterprise App Layout CSS -->
-    <link
-      rel="stylesheet"
-      href="{{ url_for('static', filename='css/app-layout.css') }}?v={{ asset_version }}"
-    />
-    <!-- Master Responsive Suite (Mobile, Tablet, Desktop) -->
-    <link
-      rel="stylesheet"
-      href="{{ url_for('static', filename='css/responsive-suite.css') }}?v={{ asset_version }}"
+      href="{{ url_for('static', filename='css/portal-bundle.min.css') }}?v={{ asset_version }}"
     />
 
     <!-- Apply theme immediately to prevent flash -->
@@ -71,8 +74,7 @@
       })();
     </script>
 
-    <script src="{{ url_for('static', filename='js/offline-notifications.js') }}?v={{ asset_version }}" defer></script>
-    <script src="{{ url_for('static', filename='js/main.js') }}?v={{ asset_version }}" defer></script>
+    <script src="{{ url_for('static', filename='js/portal-bundle.min.js') }}?v={{ asset_version }}" defer></script>
 
     {% block head %}{% endblock %}
     {% block extra_css %}{% endblock %}
@@ -776,10 +778,17 @@
       let lastCheckTime = new Date().toISOString();
       const currentUnreadCount = {{ unread_notifications_count or 0 }};
 
+      const isPortalAuthenticated = {{ 'true' if session.get('user_id') else 'false' }};
+
       function checkNewNotifications() {
+        if (!isPortalAuthenticated) return;
         fetch('/api/notifications/check?last_check=' + encodeURIComponent(lastCheckTime))
-          .then(r => r.json())
+          .then(r => {
+            if (!r.ok || !(r.headers.get('content-type') || '').includes('application/json')) return null;
+            return r.json();
+          })
           .then(data => {
+            if (!data) return;
             if (data.new_count !== undefined) {
               const badges = document.querySelectorAll('.topbar-notif-badge, .notif-badge');
               const sidebarBadge = document.querySelector('.sidebar-badge');
@@ -794,7 +803,9 @@
             }
           }).catch(() => {});
       }
-      setInterval(checkNewNotifications, 30000);
+      if (isPortalAuthenticated) {
+        setInterval(checkNewNotifications, 30000);
+      }
 
       // ── OFFLINE-TO-ONLINE NOTIFICATION CATCH-UP ──────────────
       async function triggerOfflineCatchupBanner() {
@@ -1175,7 +1186,7 @@
       }
 
       document.addEventListener('DOMContentLoaded', () => {
-        if (typeof requestNotificationPermission === 'function') {
+        if (isPortalAuthenticated && typeof requestNotificationPermission === 'function') {
           requestNotificationPermission();
         }
       });
