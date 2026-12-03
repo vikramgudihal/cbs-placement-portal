@@ -570,6 +570,7 @@
       </main>
 
       <!-- Footer -->
+      {% block footer %}
       <footer style="padding: 1.25rem 1.75rem; border-top: 1px solid var(--border); text-align: center; margin-top: auto;">
         <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem 1.15rem; margin-bottom: 0.5rem; font-size: 0.78rem; font-weight: 700;">
           <a href="{{ url_for('privacy_policy') }}" style="color: var(--primary); text-decoration: none;">Privacy Policy</a>
@@ -584,6 +585,7 @@
           Chetan Business School, Hubli
         </div>
       </footer>
+      {% endblock %}
     </div>
 
     {% if is_logged_in and not is_auth_page and not is_onboarding %}

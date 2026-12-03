@@ -1757,7 +1757,8 @@ a { text-decoration: none; color: inherit; }
 /* ── PWA INSTALL PROMPT ─────────────────────────────────────── */
 .install-prompt {
   position: fixed !important;
-  bottom: calc(var(--mobile-nav-h) + 14px) !important;
+  top: auto !important;
+  bottom: 16px !important;
   left: 50% !important;
   right: auto !important;
   transform: translateX(-50%) translateY(20px) !important;
@@ -1775,6 +1776,10 @@ a { text-decoration: none; color: inherit; }
   z-index: 9999 !important;
   transition: transform 0.3s var(--ease-spring), opacity 0.3s ease !important;
   opacity: 0;
+}
+
+body:has(.mobile-bottom-nav) .install-prompt {
+  bottom: calc(var(--mobile-nav-h, 70px) + 14px) !important;
 }
 
 @media (min-width: 769px) {
