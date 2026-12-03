@@ -393,13 +393,13 @@ img, video, iframe, canvas {
   }
 
   .deck-grid {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 0.75rem !important;
   }
 
   .automation-tool-card {
     min-height: auto !important;
-    padding: 1.1rem 1rem !important;
+    padding: 0.95rem 0.85rem !important;
   }
 
   .tool-action-indicator {
@@ -420,9 +420,16 @@ img, video, iframe, canvas {
   }
 }
 
+@media (max-width: 480px) {
+  .deck-grid {
+    grid-template-columns: 1fr !important;
+    gap: 0.65rem !important;
+  }
+}
+
 @media (max-width: 576px) {
   .tpo-metric-ribbon {
-    grid-template-columns: 1fr 1fr !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 0.65rem !important;
     padding: 0.85rem !important;
     border-radius: 16px !important;
@@ -435,6 +442,7 @@ img, video, iframe, canvas {
     padding: 0.85rem 0.65rem !important;
     text-align: center !important;
     align-items: center !important;
+    min-width: 0 !important;
   }
 
   .tpo-metric-number {
@@ -447,6 +455,12 @@ img, video, iframe, canvas {
 
   .tpo-metric-sub {
     font-size: 0.68rem !important;
+  }
+}
+
+@media (max-width: 359px) {
+  .tpo-metric-ribbon {
+    grid-template-columns: 1fr !important;
   }
 }
 
@@ -802,6 +816,7 @@ img, video, iframe, canvas {
 
 /* ── 9. FIXED PWA PROMPT CENTERING ─────────────────────────── */
 .install-prompt {
+  display: none !important;
   position: fixed !important;
   bottom: calc(var(--mobile-nav-h, 70px) + 14px) !important;
   left: 50% !important;
@@ -811,11 +826,24 @@ img, video, iframe, canvas {
   max-width: 390px !important;
   margin: 0 !important;
   z-index: 9999 !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 0.6rem !important;
+  padding: 0.7rem 0.9rem !important;
 }
 
 .install-prompt.visible {
   display: flex !important;
   transform: translateX(-50%) translateY(0) !important;
+  opacity: 1 !important;
+}
+
+.install-prompt .btn,
+.install-prompt button {
+  width: auto !important;
+  min-height: 36px !important;
+  flex-shrink: 0 !important;
 }
 
 @media (min-width: 769px) {

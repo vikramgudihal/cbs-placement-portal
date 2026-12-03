@@ -3,11 +3,38 @@
 
 {% block content %}
 <style>
-@media (max-width: 768px) {
+.user-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.75rem;
+}
+@media (max-width: 1024px) {
+  .user-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+}
+@media (max-width: 359px) {
+  .user-stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 860px) {
     .user-mgmt-container {
       padding-left: 0 !important;
       padding-right: 0 !important;
       width: 100% !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    .user-filter-controls {
+      width: 100% !important;
+      justify-content: stretch !important;
+    }
+    .user-search-wrap {
+      flex: 1 1 100% !important;
+      max-width: 100% !important;
     }
     #usersListView {
       padding: 0 !important;
@@ -18,6 +45,7 @@
     #usersListView > div {
       border: none !important;
       overflow: visible !important;
+      border-radius: 0 !important;
     }
     #userTable thead {
       display: none !important;
@@ -26,68 +54,131 @@
       display: block !important;
       width: 100% !important;
       min-width: 0 !important;
+      max-width: 100% !important;
     }
     #userTable tr.user-row {
       display: block !important;
       margin-bottom: 0.9rem !important;
-      border: 1px solid var(--border) !important;
+      border: 1.5px solid var(--border) !important;
       border-radius: 16px !important;
       background: var(--surface) !important;
       padding: 1rem !important;
       box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05) !important;
       width: 100% !important;
+      max-width: 100% !important;
       box-sizing: border-box !important;
     }
     #userTable tr.user-row td {
-      display: block !important;
-      padding: 0.32rem 0 !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 0.65rem !important;
+      flex-wrap: wrap !important;
+      padding: 0.42rem 0 !important;
       border: none !important;
-      text-align: left !important;
+      border-bottom: 1px dashed rgba(226, 232, 240, 0.7) !important;
+      text-align: right !important;
       white-space: normal !important;
       width: 100% !important;
+      min-width: 0 !important;
       box-sizing: border-box !important;
+    }
+    #userTable tr.user-row td[data-label]::before {
+      content: attr(data-label);
+      font-size: 0.68rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      text-align: left;
+      flex-shrink: 0;
+    }
+    #userTable tr.user-row td[data-label="Select"]::before {
+      display: none !important;
+    }
+    #userTable tr.user-row td[data-label="Candidate"] {
+      flex-direction: column !important;
+      align-items: flex-start !important;
+      text-align: left !important;
+      gap: 0.15rem !important;
+      padding: 0.55rem 0 !important;
+    }
+    #userTable tr.user-row td[data-label="Candidate"] .user-email {
+      overflow-wrap: anywhere !important;
+      word-break: break-word !important;
     }
     #userTable tr.user-row td:first-child {
       display: flex !important;
       align-items: center !important;
+      justify-content: space-between !important;
       gap: 0.5rem !important;
-      padding-bottom: 0.5rem !important;
+      padding: 0 0 0.55rem 0 !important;
       border-bottom: 1px solid var(--border) !important;
-      margin-bottom: 0.5rem !important;
+      margin-bottom: 0.35rem !important;
+    }
+    #userTable tr.user-row td:first-child::after {
+      content: "LIST RECORD";
+      font-size: 0.65rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      background: var(--bg);
+      padding: 0.16rem 0.5rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
     }
     #userTable tr.user-row td:last-child {
+      border-bottom: none !important;
       border-top: 1px solid var(--border) !important;
-      padding-top: 0.7rem !important;
-      margin-top: 0.5rem !important;
+      padding: 0.75rem 0 0 0 !important;
+      margin-top: 0.35rem !important;
+      justify-content: stretch !important;
     }
-    #userTable tr.user-row td:last-child > div {
+    #userTable tr.user-row td:last-child .user-list-actions {
       display: flex !important;
-      flex-wrap: nowrap !important;
-      gap: 0.5rem !important;
+      flex-wrap: wrap !important;
+      gap: 0.45rem !important;
       width: 100% !important;
       justify-content: flex-start !important;
     }
-    #userTable tr.user-row td:last-child button {
-      flex: 1 1 auto !important;
-      min-width: 0 !important;
+    #userTable tr.user-row td:last-child .btn-list-approve {
+      flex: 1 1 calc(100% - 54px) !important;
+      min-height: 40px !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      gap: 0.35rem !important;
+    }
+    #userTable tr.user-row td:last-child .btn-list-reject {
+      flex: 0 0 44px !important;
+      width: 44px !important;
+      min-height: 40px !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+    }
+    #userTable tr.user-row td:last-child .btn-list-verify {
+      flex: 1 1 140px !important;
       min-height: 40px !important;
       display: inline-flex !important;
       align-items: center !important;
       justify-content: center !important;
       white-space: nowrap !important;
       padding: 0.45rem 0.75rem !important;
-      font-size: 0.82rem !important;
+      font-size: 0.8rem !important;
     }
-    #userTable tr.user-row td:last-child a {
-      flex: 0 0 46px !important;
-      width: 46px !important;
-      min-width: 46px !important;
+    #userTable tr.user-row td:last-child .btn-list-view {
+      flex: 0 0 auto !important;
+      width: auto !important;
+      min-width: 82px !important;
       min-height: 40px !important;
       display: inline-flex !important;
       align-items: center !important;
       justify-content: center !important;
-      padding: 0.45rem !important;
-      font-size: 0.92rem !important;
+      gap: 0.3rem !important;
+      padding: 0.45rem 0.8rem !important;
+      font-size: 0.8rem !important;
+      font-weight: 700 !important;
     }
   }
 </style>
@@ -128,7 +219,7 @@
   <!-- Operational Stat Cards -->
   {% set pending_count = (users | selectattr('is_approved', 'equalto', false) | list) | length %}
   {% set approved_count = (users | selectattr('is_approved', 'equalto', true) | list) | length %}
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.75rem;">
+  <div class="user-stats-grid">
     <div style="background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 1.15rem 1.25rem; box-shadow: var(--shadow-sm);">
       <div style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">Total Registrations</div>
       <div style="font-size: 1.75rem; font-weight: 800; color: var(--text-main); margin-top: 0.25rem;">{{ users|length }}</div>
@@ -183,7 +274,7 @@
       </div>
 
       <!-- View Switcher & Search Bar -->
-      <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; flex: 1; justify-content: flex-end;">
+      <div class="user-filter-controls" style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; flex: 1; justify-content: flex-end;">
         <!-- 2 Option View Switcher: 1. Grid Card 2. List -->
         <div class="user-view-toggle-bar" style="display: inline-flex; align-items: center; background: var(--bg); border: 1.5px solid var(--border); border-radius: var(--r-md); padding: 0.25rem; gap: 0.25rem;">
           <button type="button" id="btnViewGrid" onclick="switchUserView('grid')" class="view-switch-btn active" title="Switch to Grid Card View">
@@ -197,7 +288,7 @@
         </div>
 
         <!-- Instant Live Search -->
-        <div style="position: relative; min-width: 0; width: 100%; flex: 1 1 200px; max-width: 380px;">
+        <div class="user-search-wrap" style="position: relative; min-width: 0; width: 100%; flex: 1 1 200px; max-width: 380px;">
           <i class="ph-bold ph-magnifying-glass" style="position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--text-subtle);"></i>
           <input type="text" id="userLiveSearch" placeholder="Search by name, roll no, email, branch..." 
                  onkeyup="filterUserTable()"
@@ -254,8 +345,8 @@
         
         <div>
           <!-- Card Top Row: Checkbox + Roll + Status Pills -->
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.85rem; padding-bottom: 0.65rem; border-bottom: 1px solid var(--border);">
-            <div style="display: flex; align-items: center; gap: 0.55rem;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.85rem; padding-bottom: 0.65rem; border-bottom: 1px solid var(--border);">
+            <div style="display: flex; align-items: center; gap: 0.55rem; min-width: 0;">
               {% if not is_appr %}
               <input type="checkbox" name="selected_user_ids" value="{{ user._id }}" class="user-select-cb" onchange="syncUserSelect(this)" style="cursor: pointer; width: 18px; height: 18px; accent-color: var(--primary);"/>
               {% else %}
@@ -378,7 +469,7 @@
                 data-verified="{{ 'true' if is_ver else 'false' }}"
                 style="border-bottom: 1px solid var(--border); transition: background 0.15s ease;">
               
-              <td style="padding: 0.85rem 1rem; text-align: center;">
+              <td data-label="Select" style="padding: 0.85rem 1rem; text-align: center;">
                 {% if not is_appr %}
                 <input type="checkbox" name="selected_user_ids" value="{{ user._id }}" class="user-select-cb" onchange="syncUserSelect(this)" style="cursor: pointer;"/>
                 {% else %}
@@ -386,13 +477,13 @@
                 {% endif %}
               </td>
 
-              <td style="padding: 0.85rem 1rem;">
+              <td data-label="Student ID" style="padding: 0.85rem 1rem;">
                 <span class="user-roll" style="font-family: monospace; font-weight: 700; background: var(--bg); padding: 0.2rem 0.5rem; border-radius: var(--r-xs); border: 1px solid var(--border); color: var(--text-main);">
                   {{ st.student_id or 'CBS-TEMP' }}
                 </span>
               </td>
 
-              <td style="padding: 0.85rem 1rem;">
+              <td data-label="Candidate" style="padding: 0.85rem 1rem;">
                 <div class="user-name" style="font-weight: 700; color: var(--text-main);">
                   {{ st.name or user.full_name or 'Unregistered Name' }}
                 </div>
@@ -401,7 +492,7 @@
                 </div>
               </td>
 
-              <td style="padding: 0.85rem 1rem;">
+              <td data-label="Branch &amp; CGPA" style="padding: 0.85rem 1rem;">
                 <div class="user-branch" style="font-weight: 600; color: var(--text-main);">
                   {{ st.branch or 'General' }}
                 </div>
@@ -410,7 +501,7 @@
                 </div>
               </td>
 
-              <td style="padding: 0.85rem 1rem;">
+              <td data-label="Status" style="padding: 0.85rem 1rem;">
                 {% if is_appr %}
                 <span style="display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem; border-radius: var(--r-full); background: rgba(5, 150, 105, 0.1); color: var(--success); font-size: 0.75rem; font-weight: 700;">
                   <i class="ph-bold ph-check-circle"></i> Active
@@ -422,7 +513,7 @@
                 {% endif %}
               </td>
 
-              <td style="padding: 0.85rem 1rem;">
+              <td data-label="Verification" style="padding: 0.85rem 1rem;">
                 {% if is_ver %}
                 <span title="Verified by: {{ st.verified_by or 'TPO' }}" style="display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem; border-radius: var(--r-full); background: rgba(30, 64, 175, 0.1); color: var(--primary); font-size: 0.75rem; font-weight: 700;">
                   <i class="ph-bold ph-lock-key"></i> Verified & Locked
@@ -435,15 +526,18 @@
               </td>
 
               <td style="padding: 0.85rem 1rem; text-align: right;">
-                <div style="display: inline-flex; gap: 0.4rem; align-items: center; justify-content: flex-end;">
+                <div class="user-list-actions" style="display: inline-flex; gap: 0.4rem; align-items: center; justify-content: flex-end;">
                   {% if not is_appr %}
-                  <button type="button" class="btn-sm" onclick="singleApprove('{{ user._id }}')" style="background: var(--success); color: white; border: none; padding: 0.35rem 0.75rem; border-radius: var(--r-sm); font-size: 0.785rem; font-weight: 600; cursor: pointer;">
-                    Approve
+                  <button type="button" class="btn-sm btn-list-approve" onclick="singleApprove('{{ user._id }}')" style="background: var(--success); color: white; border: none; padding: 0.35rem 0.75rem; border-radius: var(--r-sm); font-size: 0.785rem; font-weight: 600; cursor: pointer;">
+                    <i class="ph-bold ph-check"></i> Approve
+                  </button>
+                  <button type="button" onclick="singleReject('{{ user._id }}')" class="btn-sm btn-list-reject" style="background: rgba(220, 38, 38, 0.1); color: var(--danger); border: 1px solid rgba(220, 38, 38, 0.2); padding: 0.35rem 0.55rem; border-radius: var(--r-sm); cursor: pointer;" title="Reject student">
+                    <i class="ph-bold ph-trash"></i>
                   </button>
                   {% endif %}
 
                   <!-- Toggle Verification Button -->
-                  <button type="button" class="btn-sm btn-secondary" onclick="toggleVerify('{{ user._id }}')" title="{{ 'Profile is verified & marks are locked. Click to allow student to update their details' if is_ver else 'Verify marks and lock profile against modifications during recruitment drives' }}" style="padding: 0.35rem 0.65rem; font-size: 0.785rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.3rem;">
+                  <button type="button" class="btn-sm btn-secondary btn-list-verify" onclick="toggleVerify('{{ user._id }}')" title="{{ 'Profile is verified & marks are locked. Click to allow student to update their details' if is_ver else 'Verify marks and lock profile against modifications during recruitment drives' }}" style="padding: 0.35rem 0.65rem; font-size: 0.785rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.3rem;">
                     {% if is_ver %}
                     <i class="ph-bold ph-lock-key-open" style="color: #d97706;"></i> Allow Edit
                     {% else %}
@@ -452,16 +546,9 @@
                   </button>
 
                   <!-- View Full Profile -->
-                  <a href="{{ url_for('view_student_details', user_id=user._id) }}" class="btn-sm btn-secondary" title="View Full Candidate Dossier" style="padding: 0.35rem 0.65rem;">
-                    <i class="ph-bold ph-eye"></i>
+                  <a href="{{ url_for('view_student_details', user_id=user._id) }}" class="btn-sm btn-secondary btn-list-view" title="View Full Candidate Dossier" style="padding: 0.35rem 0.65rem;">
+                    <i class="ph-bold ph-eye"></i> <span class="mobile-view-label">View</span>
                   </a>
-
-                  <!-- Reject / Delete -->
-                  {% if not is_appr %}
-                  <button type="button" onclick="singleReject('{{ user._id }}')" class="btn-sm" style="background: rgba(220, 38, 38, 0.1); color: var(--danger); border: 1px solid rgba(220, 38, 38, 0.2); padding: 0.35rem 0.55rem; border-radius: var(--r-sm); cursor: pointer;" title="Reject student">
-                    <i class="ph-bold ph-trash"></i>
-                  </button>
-                  {% endif %}
                 </div>
               </td>
             </tr>
@@ -585,6 +672,33 @@
 }
 .user-row:hover {
   background: var(--surface-hover);
+}
+.mobile-view-label {
+  display: none;
+}
+#userTable th,
+#userTable td {
+  white-space: normal;
+  word-break: break-word;
+}
+#userTable th {
+  padding: 0.65rem 0.65rem !important;
+}
+#userTable td {
+  padding: 0.7rem 0.65rem !important;
+}
+#userTable .user-list-actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 860px) {
+  .mobile-view-label {
+    display: inline;
+  }
+}
+@media (max-width: 520px) {
+  .user-card-actions .user-approve-btn {
+    flex: 1 1 calc(100% - 54px) !important;
+  }
 }
 @media (max-width: 1024px) and (min-width: 769px) {
   .users-grid-container,

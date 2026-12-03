@@ -21,7 +21,7 @@
 
   <div class="glass-card-heavy" style="padding: 1.5rem">
     <div style="overflow-x: auto">
-      <table style="width: 100%; border-collapse: collapse">
+      <table class="login-history-table" style="width: 100%; border-collapse: collapse">
         <thead>
           <tr style="border-bottom: 2px solid var(--primary)">
             <th style="padding: 0.75rem; text-align: left">Email</th>
@@ -35,17 +35,17 @@
         <tbody>
           {% if logs %} {% for log in logs %}
           <tr style="border-bottom: 1px solid var(--border-color)">
-            <td style="padding: 0.75rem"><strong>{{ log.email }}</strong></td>
-            <td style="padding: 0.75rem">
+            <td data-label="Email" style="padding: 0.75rem; overflow-wrap: anywhere;"><strong>{{ log.email }}</strong></td>
+            <td data-label="Role" style="padding: 0.75rem">
               <span
                 style="padding: 0.25rem 0.75rem; border-radius: 20px; background: {% if log.role == 'admin' %}var(--primary){% else %}var(--secondary){% endif %}; color: white;"
                 >{{ log.role }}</span
               >
             </td>
-            <td style="padding: 0.75rem">
+            <td data-label="Login Time" style="padding: 0.75rem">
               {{ log.login_time.strftime('%d-%m-%Y %H:%M:%S') }}
             </td>
-            <td style="padding: 0.75rem">{{ log.ip_address }}</td>
+            <td data-label="IP Address" style="padding: 0.75rem">{{ log.ip_address }}</td>
           </tr>
           {% endfor %} {% else %}
           <tr>
@@ -66,4 +66,46 @@
     </div>
   </div>
 </div>
+<style>
+  @media (max-width: 768px) {
+    .login-history-table thead { display: none !important; }
+    .login-history-table,
+    .login-history-table tbody,
+    .login-history-table tr,
+    .login-history-table td {
+      display: block !important;
+      width: 100% !important;
+      min-width: 0 !important;
+      box-sizing: border-box !important;
+    }
+    .login-history-table tr {
+      border: 1.5px solid var(--border) !important;
+      border-radius: 14px !important;
+      padding: 0.9rem !important;
+      margin-bottom: 0.85rem !important;
+      background: var(--surface) !important;
+    }
+    .login-history-table td {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 0.5rem !important;
+      flex-wrap: wrap !important;
+      padding: 0.38rem 0 !important;
+      border-bottom: 1px dashed rgba(226, 232, 240, 0.7) !important;
+      text-align: right !important;
+    }
+    .login-history-table td[data-label]::before {
+      content: attr(data-label);
+      font-size: 0.68rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      text-align: left;
+    }
+    .login-history-table td:last-child {
+      border-bottom: none !important;
+    }
+  }
+</style>
 {% endblock %}

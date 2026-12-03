@@ -5850,12 +5850,14 @@ def get_notifications():
     """Get all notifications for the current user"""
     user_id = ObjectId(session['user_id'])
     notifications = list(notifications_collection.find({'user_id': user_id}).sort('created_at', -1).limit(20))
-    # Convert ObjectIds and Datetimes for JSON
+    # Convert ObjectIds and Datetimes cleanly for JSON serialization
+    import datetime as _dt
     for n in notifications:
-        n['_id'] = str(n['_id'])
-        n['user_id'] = str(n['user_id'])
-        if n.get('created_at'):
-            n['created_at'] = n['created_at'].strftime('%b %d, %H:%M')
+        for k, v in list(n.items()):
+            if isinstance(v, ObjectId):
+                n[k] = str(v)
+            elif isinstance(v, _dt.datetime):
+                n[k] = v.strftime('%b %d, %H:%M')
     return {'notifications': notifications}
 
 

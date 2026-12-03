@@ -22,11 +22,11 @@ block content %}
     </div>
   </section>
   {% if pending %}
-  <div class="glass-card-heavy" style="padding: 1.5rem; margin-bottom: 2rem">
+  <div class="glass-card-heavy admins-card-shell" style="padding: 1.5rem; margin-bottom: 2rem">
     <h2 style="color: var(--accent); margin-bottom: 1rem">
       Pending Admin Approvals ({{ pending|length }})
     </h2>
-    <table style="width: 100%; border-collapse: collapse">
+    <table class="admins-table" style="width: 100%; border-collapse: collapse">
       <thead>
         <tr style="border-bottom: 2px solid var(--accent)">
           <th>Email</th>
@@ -38,20 +38,20 @@ block content %}
       <tbody>
         {% for admin in pending %}
         <tr>
-          <td><strong>{{ admin.email }}</strong></td>
-          <td>
+          <td data-label="Email" style="overflow-wrap: anywhere;"><strong>{{ admin.email }}</strong></td>
+          <td data-label="Role Level">
             {% if admin.admin_level == "super_admin" %}<span class="badge-super"
               >Super Admin</span
             >{% elif admin.admin_level == "admin" %}<span class="badge-admin"
               >Admin</span
             >{% else %}<span class="badge-faculty">Faculty</span>{% endif %}
           </td>
-          <td>
+          <td data-label="Created">
             {{ admin.created_at.strftime("%d-%m-%Y") if admin.created_at else
             "N/A" }}
           </td>
-          <td>
-            <div style="display: flex; gap: 0.5rem">
+          <td data-label="Actions">
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
               <form
                 method="POST"
                 action="{{ url_for('approve_admin', admin_id=admin._id) }}"
@@ -75,12 +75,12 @@ block content %}
     </table>
   </div>
   {% endif %}
-  <div class="glass-card-heavy" style="padding: 1.5rem">
+  <div class="glass-card-heavy admins-card-shell" style="padding: 1.5rem">
     <h2 style="color: var(--primary); margin-bottom: 1rem">
       Approved System Administrators &amp; Branch Coordinators
     </h2>
     <div style="width: 100%; overflow-x: auto;">
-      <table style="width: 100%; border-collapse: collapse; min-width: 640px;">
+      <table class="admins-table admins-approved-table" style="width: 100%; border-collapse: collapse;">
         <thead>
           <tr style="border-bottom: 2px solid var(--primary)">
             <th>Staff Member</th>
@@ -93,31 +93,32 @@ block content %}
         <tbody>
           {% for admin in approved %}
           <tr>
-            <td>
+            <td data-label="Staff Member">
               <strong>{{ admin.full_name or admin.name or admin.email }}</strong>
-              <div style="font-size: 0.78rem; color: var(--text-muted);">{{ admin.email }}</div>
+              <div style="font-size: 0.78rem; color: var(--text-muted); overflow-wrap: anywhere;">{{ admin.email }}</div>
             </td>
-            <td>
+            <td data-label="Role Level">
               {% if admin.admin_level == "super_admin" %}<span class="badge-super"
                 >Super Admin</span
               >{% elif admin.admin_level == "admin" %}<span class="badge-admin"
                 >Admin</span
               >{% else %}<span class="badge-faculty">Faculty</span>{% endif %}
             </td>
-            <td>
+            <td data-label="Managed Branch">
               {% set ab = admin.assigned_branch or 'ALL' %}
               <span style="display: inline-block; padding: 0.22rem 0.65rem; border-radius: 9999px; font-size: 0.78rem; font-weight: 700; {{ 'background: #ede9fe; color: #5b21b6;' if ab == 'MBA' else ('background: #dcfce7; color: #166534;' if ab == 'MCA' else 'background: #dbeafe; color: #1e40af;') }}">
                 {{ 'Both (MBA & MCA)' if ab == 'ALL' else ab }}
               </span>
             </td>
-            <td>
+            <td data-label="Created">
               {{ admin.created_at.strftime("%d-%m-%Y") if admin.created_at else
               "N/A" }}
             </td>
-            <td>
+            <td data-label="Update Role &amp; Branch">
               <form
                 method="POST"
                 action="{{ url_for('change_admin_level', admin_id=admin._id) }}"
+                class="admin-update-form"
                 style="display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center"
               >
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
@@ -185,6 +186,91 @@ block content %}
     background: var(--surface, #ffffff);
     color: var(--text-main, #0f172a);
     font-weight: 600;
+  }
+  @media (min-width: 901px) {
+    .admins-approved-table {
+      min-width: 640px;
+    }
+  }
+  @media (max-width: 900px) {
+    .admins-card-shell {
+      padding: 1rem !important;
+      overflow: visible !important;
+    }
+    .admins-card-shell > div {
+      overflow: visible !important;
+    }
+    .admins-table thead {
+      display: none !important;
+    }
+    .admins-table,
+    .admins-table tbody,
+    .admins-table tr,
+    .admins-table td {
+      display: block !important;
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    .admins-table tr {
+      border: 1.5px solid var(--border) !important;
+      border-radius: 14px !important;
+      background: var(--surface) !important;
+      padding: 0.95rem !important;
+      margin-bottom: 0.85rem !important;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04) !important;
+    }
+    .admins-table td {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 0.5rem !important;
+      flex-wrap: wrap !important;
+      padding: 0.4rem 0 !important;
+      border-bottom: 1px dashed rgba(226, 232, 240, 0.7) !important;
+      text-align: right !important;
+      white-space: normal !important;
+    }
+    .admins-table td[data-label="Staff Member"] {
+      flex-direction: column !important;
+      align-items: flex-start !important;
+      text-align: left !important;
+      padding-top: 0 !important;
+      padding-bottom: 0.6rem !important;
+      border-bottom: 1px solid var(--border) !important;
+      margin-bottom: 0.3rem !important;
+    }
+    .admins-table td[data-label]:not([data-label="Staff Member"]):not([data-label="Update Role & Branch"])::before {
+      content: attr(data-label);
+      font-size: 0.68rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      text-align: left;
+    }
+    .admins-table td:last-child {
+      border-bottom: none !important;
+      padding-top: 0.65rem !important;
+      padding-bottom: 0 !important;
+      text-align: left !important;
+      display: block !important;
+    }
+    .admin-update-form {
+      width: 100% !important;
+      flex-direction: column !important;
+      align-items: stretch !important;
+      gap: 0.5rem !important;
+    }
+    .admin-update-form .select-level,
+    .admin-update-form button {
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
+      justify-content: center !important;
+    }
   }
 </style>
 {% endblock %}

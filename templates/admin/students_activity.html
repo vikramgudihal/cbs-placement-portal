@@ -35,7 +35,7 @@
   </div>
 
   {% macro render_activity_section(group_list, group_label, badge_bg, badge_fg, section_id) %}
-  <div class="glass-card-heavy" style="padding: 1.25rem 1.35rem; margin-bottom: 1.5rem; overflow-x: auto;">
+  <div class="glass-card-heavy activity-card-shell" style="padding: 1.25rem 1.35rem; margin-bottom: 1.5rem; overflow-x: auto;">
     <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; padding-bottom: 0.7rem; border-bottom: 1.5px solid var(--border);">
       <div style="display: flex; align-items: center; gap: 0.55rem;">
         <span style="padding: 0.28rem 0.78rem; border-radius: 9999px; background: {{ badge_bg }}; color: {{ badge_fg }}; font-size: 0.78rem; font-weight: 800;">
@@ -46,7 +46,7 @@
     </div>
 
     <div style="overflow-x: auto;">
-      <table style="width: 100%; border-collapse: collapse;" id="activity-{{ section_id }}">
+      <table class="activity-table" style="width: 100%; border-collapse: collapse;" id="activity-{{ section_id }}">
         <thead>
           <tr style="border-bottom: 2px solid var(--secondary);">
             <th style="padding: 0.7rem; text-align: left;">SI No</th>
@@ -63,28 +63,28 @@
           {% if group_list %}
             {% for student in group_list %}
             <tr class="activity-row" style="border-bottom: 1px solid var(--border-color);">
-              <td style="padding: 0.7rem;"><strong>{{ '%02d' % loop.index }}</strong></td>
-              <td style="padding: 0.7rem;" class="act-sid"><strong>{{ student.student_id or 'N/A' }}</strong></td>
-              <td style="padding: 0.7rem;" class="act-name">{{ student.name }}</td>
-              <td style="padding: 0.7rem;">{{ student.branch }}</td>
-              <td style="padding: 0.7rem;">
+              <td data-label="SI No" style="padding: 0.7rem;"><strong>{{ '%02d' % loop.index }}</strong></td>
+              <td data-label="Student ID" style="padding: 0.7rem;" class="act-sid"><strong>{{ student.student_id or 'N/A' }}</strong></td>
+              <td data-label="Name" style="padding: 0.7rem;" class="act-name">{{ student.name }}</td>
+              <td data-label="Branch" style="padding: 0.7rem;">{{ student.branch }}</td>
+              <td data-label="Registered" style="padding: 0.7rem;">
                 {{ student.registered_at.strftime('%d-%m-%Y %H:%M') if student.registered_at and student.registered_at.strftime is defined else (student.created_at.strftime('%d-%m-%Y %H:%M') if student.created_at and student.created_at.strftime is defined else 'N/A') }}
               </td>
-              <td style="padding: 0.7rem;">
+              <td data-label="Last Login" style="padding: 0.7rem;">
                 {% if student.last_login and student.last_login.login_time %}
                   {{ student.last_login.login_time.strftime('%d-%m-%Y %H:%M') }}
                 {% else %}
                   <span style="color: var(--text-secondary);">Never logged in</span>
                 {% endif %}
               </td>
-              <td style="padding: 0.7rem;">
+              <td data-label="Status" style="padding: 0.7rem;">
                 {% if student.is_active %}
                 <span style="padding: 0.25rem 0.75rem; border-radius: 20px; background: var(--success-light); color: var(--success); font-size: 0.78rem; font-weight: 700;">Active</span>
                 {% else %}
                 <span style="padding: 0.25rem 0.75rem; border-radius: 20px; background: var(--text-secondary); color: white; font-size: 0.78rem; font-weight: 700;">Inactive</span>
                 {% endif %}
               </td>
-              <td style="padding: 0.7rem; white-space: nowrap;">
+              <td data-label="Actions" style="padding: 0.7rem; white-space: nowrap;">
                 <button type="button" onclick="openNotificationModal('{{ student.user_id }}')" class="btn-notify" style="padding: 0.42rem 0.85rem;">
                   <i class="ph-bold ph-bell-ringing"></i> Notify
                 </button>
@@ -111,6 +111,77 @@
     {{ render_activity_section(mca_students if mca_students is defined else [], 'MCA Cohort Activity', '#e0f2fe', '#0369a1', 'mca') }}
   {% endif %}
 </div>
+
+<style>
+  @media (max-width: 900px) {
+    .activity-card-shell {
+      padding: 0.95rem !important;
+      overflow: visible !important;
+    }
+    .activity-card-shell > div {
+      overflow: visible !important;
+    }
+    .activity-table thead {
+      display: none !important;
+    }
+    .activity-table,
+    .activity-table tbody,
+    .activity-table tr,
+    .activity-table td {
+      display: block !important;
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    .activity-table tr.activity-row {
+      border: 1.5px solid var(--border) !important;
+      border-radius: 14px !important;
+      background: var(--surface) !important;
+      padding: 0.95rem !important;
+      margin-bottom: 0.85rem !important;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04) !important;
+    }
+    .activity-table tr.activity-row td {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 0.5rem !important;
+      flex-wrap: wrap !important;
+      padding: 0.34rem 0 !important;
+      border-bottom: 1px dashed rgba(226, 232, 240, 0.7) !important;
+      text-align: right !important;
+      white-space: normal !important;
+    }
+    .activity-table tr.activity-row td[data-label]::before {
+      content: attr(data-label);
+      font-size: 0.68rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      text-align: left;
+    }
+    .activity-table tr.activity-row td:last-child {
+      border-bottom: none !important;
+      padding-top: 0.6rem !important;
+      padding-bottom: 0 !important;
+      margin-top: 0.25rem !important;
+      justify-content: stretch !important;
+    }
+    .activity-table tr.activity-row td:last-child::before {
+      display: none !important;
+    }
+    .activity-table tr.activity-row .btn-notify {
+      width: 100% !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      gap: 0.35rem !important;
+      min-height: 40px !important;
+    }
+  }
+</style>
 
 <!-- Notification Modal -->
 <div id="notificationModal" style="display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 1600; align-items: center; justify-content: center;">

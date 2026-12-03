@@ -174,13 +174,14 @@
 
   .drive-hub-card {
     background: var(--surface);
-    border: 1px solid var(--border);
+    border: 1.5px solid var(--border);
     border-radius: 20px;
-    padding: 1.4rem 1.45rem;
+    padding: 1.25rem;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     gap: 0.85rem;
+    height: 100%;
     box-shadow: var(--shadow-sm);
     transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     position: relative;
@@ -206,22 +207,29 @@
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    gap: 1rem;
-    margin-bottom: 1.25rem;
+    gap: 0.75rem;
+    margin-bottom: 0.8rem;
   }
 
   .company-identity-flex {
     display: flex;
     align-items: center;
-    gap: 0.95rem;
+    gap: 0.8rem;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .company-identity-flex > div {
+    min-width: 0;
+    flex: 1 1 auto;
   }
 
   .company-logo-disc {
-    width: 48px;
-    height: 48px;
-    border-radius: 14px;
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
     color: #ffffff;
-    font-size: 1.25rem;
+    font-size: 1.15rem;
     font-weight: 900;
     display: flex;
     align-items: center;
@@ -231,30 +239,41 @@
   }
 
   .drive-company-heading {
-    font-size: 1.15rem;
+    font-size: 1.05rem;
     font-weight: 800;
     color: var(--text-main);
-    margin: 0 0 0.2rem 0;
-    line-height: 1.2;
+    margin: 0 0 0.18rem 0;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .drive-role-subheading {
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     color: var(--text-muted);
     font-weight: 600;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: 2.7em;
   }
 
   /* Status Pills */
   .drive-status-badge {
-    padding: 0.25rem 0.75rem;
+    padding: 0.24rem 0.65rem;
     border-radius: 9999px;
-    font-size: 0.74rem;
+    font-size: 0.68rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.3rem;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .drive-status-badge.published {
@@ -275,114 +294,126 @@
     border: 1px solid rgba(245, 158, 11, 0.25);
   }
 
-  /* Specs Chips Row */
-  .drive-specs-chips {
+  /* Uniform Cohort + Live Applicants Bar */
+  .drive-cohort-strip {
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
     gap: 0.45rem;
-    margin-bottom: 1.25rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.7rem;
   }
 
   .drive-spec-pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.3rem 0.7rem;
+    gap: 0.3rem;
+    padding: 0.25rem 0.6rem;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    font-size: 0.78rem;
+    border-radius: 9999px;
+    font-size: 0.72rem;
     color: var(--text-main);
-    font-weight: 600;
+    font-weight: 700;
+    white-space: nowrap;
   }
 
-  .drive-spec-pill.highlight {
-    background: rgba(79, 70, 229, 0.06);
-    border-color: rgba(79, 70, 229, 0.2);
-    color: var(--job-indigo);
-  }
-
-  .drive-jd-preview-snippet {
-    font-size: 0.8rem;
-    color: var(--text-muted);
-    line-height: 1.48;
-    margin: 0.25rem 0 0.85rem 0;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+  /* Uniform 2x2 Key Specs Box (keeps all cards identical height) */
+  .drive-specs-box {
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 0.55rem 0.75rem;
+    border-radius: 13px;
+    padding: 0.7rem 0.8rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem 0.75rem;
+    margin-bottom: 0.7rem;
+  }
+
+  .drive-spec-cell {
+    min-width: 0;
+  }
+
+  .drive-spec-lbl {
+    font-size: 0.64rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    margin-bottom: 0.12rem;
+  }
+
+  .drive-spec-val {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .drive-spec-val.highlight {
+    color: var(--job-indigo);
   }
 
   /* Dates Meta Box */
   .drive-dates-meta {
-    font-size: 0.78rem;
+    font-size: 0.74rem;
     color: var(--text-muted);
-    border-top: 1px solid var(--border);
-    padding-top: 0.75rem;
+    padding-top: 0.45rem;
+    border-top: 1px dashed var(--border);
     margin-bottom: 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem 0.85rem;
+    gap: 0.35rem 0.75rem;
     justify-content: space-between;
   }
 
-  /* Redesigned Drive Card Actions - Scalable Wrapping Toolbar */
+  /* Planned Uniform Action Toolbar (3 Balanced Tiers) */
   .drive-actions-wrapper {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.45rem;
     border-top: 1px solid var(--border);
-    padding-top: 0.9rem;
+    padding-top: 0.8rem;
     margin-top: auto;
     width: 100%;
   }
 
   .drive-actions-row {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    width: 100%;
-    flex-wrap: wrap;
-  }
-
-  .drive-actions-row.top-tier {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    flex-wrap: wrap;
-  }
-
-  .drive-actions-row.top-tier .btn-drive-action {
-    flex: 1 1 auto;
-  }
-
-  .drive-actions-row.top-tier form {
-    margin: 0;
-    display: inline-flex;
-    flex: 0 1 auto;
-  }
-
-  .drive-actions-row.export-tier {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.45rem;
     width: 100%;
   }
 
+  .drive-actions-row.tier-3col {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .drive-actions-row form {
+    margin: 0;
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .drive-actions-row form .btn-drive-action,
+  .drive-actions-row form button[type="submit"] {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
   .btn-drive-action {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.35rem;
+    gap: 0.32rem;
     min-height: 36px;
-    padding: 0.42rem 0.72rem;
+    padding: 0.4rem 0.55rem;
     border-radius: 9px;
-    font-size: 0.76rem;
-    font-weight: 600;
+    font-size: 0.75rem;
+    font-weight: 700;
     white-space: nowrap;
     text-decoration: none;
     border: 1px solid var(--border);
@@ -392,7 +423,22 @@
     transition: all 0.18s ease-in-out;
     box-sizing: border-box;
     line-height: 1.15;
-    max-width: 100%;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .btn-drive-action.view-details {
+    background: #f5f3ff;
+    color: #5b21b6;
+    border-color: #ddd6fe;
+  }
+
+  .btn-drive-action.applied-live {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border-color: #bfdbfe;
   }
 
   .btn-drive-action i {
@@ -571,18 +617,23 @@
   }
 
   @media (max-width: 480px) {
-    .drive-actions-row.export-tier {
-      grid-template-columns: 1fr;
-    }
-    .drive-actions-row.top-tier {
-      flex-wrap: wrap;
+    .drive-specs-box {
+      padding: 0.65rem 0.7rem;
+      gap: 0.5rem 0.6rem;
     }
     .btn-drive-action {
-      white-space: normal;
-      text-align: center;
-      height: auto;
       min-height: 38px;
-      padding: 0.45rem 0.65rem;
+      padding: 0.42rem 0.45rem;
+      font-size: 0.74rem;
+    }
+  }
+
+  @media (max-width: 359px) {
+    .drive-actions-row.tier-3col {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .drive-actions-row.tier-3col form {
+      grid-column: span 2;
     }
   }
 </style>
@@ -720,87 +771,83 @@
           {% endif %}
         </div>
 
-        <!-- Specs Chips -->
-        <div class="drive-specs-chips">
-          <span class="drive-spec-pill" style="background: #ede9fe; color: #5b21b6; border-color: #ddd6fe; font-weight: 800;">
+        <!-- Cohort & Live Applicants Strip -->
+        <div class="drive-cohort-strip">
+          <span class="drive-spec-pill" style="background: #ede9fe; color: #5b21b6; border-color: #ddd6fe;">
             <i class="ph-bold ph-git-branch"></i> {{ job.audience_label or 'Both (MBA & MCA)' }}
           </span>
-          <span class="drive-spec-pill highlight">
-            <i class="ph-bold ph-currency-dollar"></i> {{ job.package or 'Disclosed in Drive' }}
+          <span class="drive-spec-pill" style="background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe;">
+            <i class="ph-bold ph-users"></i> MBA {{ job.mba_applicant_count or 0 }} &bull; MCA {{ job.mca_applicant_count or 0 }}
           </span>
-          <span class="drive-spec-pill">
-            <i class="ph-bold ph-graduation-cap"></i> Min {{ job.min_cgpa or 0 }} CGPA
-          </span>
-          <span class="drive-spec-pill">
-            <i class="ph-bold ph-map-pin"></i> {{ job.location or 'Campus Drive' }}
-          </span>
-          <button type="button" onclick="openLiveApplicantsModal('{{ job._id }}')" class="drive-spec-pill" style="background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; font-weight: 800; cursor: pointer;" title="View applied candidates directly without Excel download">
-            <i class="ph-bold ph-users"></i> {{ job.applicant_count or 0 }} Applied (MBA {{ job.mba_applicant_count or 0 }} | MCA {{ job.mca_applicant_count or 0 }})
-          </button>
-          {% if job.attachment_id %}
-          <a href="/files/{{ job.attachment_id }}" target="_blank" class="drive-spec-pill" title="View Brochure" style="text-decoration: none;">
-            <i class="ph-bold ph-paperclip"></i> Brochure
-          </a>
-          {% endif %}
-          {% if job.external_url %}
-          <a href="{{ job.external_url }}" target="_blank" rel="noopener noreferrer" class="drive-spec-pill highlight" title="Open Career Portal Link" style="text-decoration: none;">
-            <i class="ph-bold ph-arrow-square-out"></i> Portal Link
-          </a>
-          {% endif %}
         </div>
 
-        <!-- Concise JD Summary (Prevents Tall Card Whitespace Void) -->
-        {% if job.description %}
-        <div class="drive-jd-preview-snippet" title="{{ job.description }}">
-          {{ job.description }}
+        <!-- Uniform 2x2 Key Specs Box (Full JD, Brochure & Portal Link inside View Details) -->
+        <div class="drive-specs-box">
+          <div class="drive-spec-cell">
+            <div class="drive-spec-lbl">Package / CTC</div>
+            <div class="drive-spec-val highlight" title="{{ job.package or 'Disclosed in Drive' }}">{{ job.package or 'Disclosed' }}</div>
+          </div>
+          <div class="drive-spec-cell">
+            <div class="drive-spec-lbl">Eligibility Cutoff</div>
+            <div class="drive-spec-val">Min {{ job.min_cgpa or 0 }} CGPA</div>
+          </div>
+          <div class="drive-spec-cell">
+            <div class="drive-spec-lbl">Location</div>
+            <div class="drive-spec-val" title="{{ job.location or 'Campus Drive' }}">{{ job.location or 'Campus Drive' }}</div>
+          </div>
+          <div class="drive-spec-cell">
+            <div class="drive-spec-lbl">Resources</div>
+            <div class="drive-spec-val" style="color: var(--text-muted); font-weight: 600;">
+              {% if job.attachment_id and job.external_url %}JD PDF + Link{% elif job.attachment_id %}Brochure Attached{% elif job.external_url %}Portal Link{% else %}Click View Details{% endif %}
+            </div>
+          </div>
         </div>
-        {% endif %}
 
-        <!-- Schedule Meta -->
+        <!-- Uniform Schedule Footer -->
         <div class="drive-dates-meta">
           <span>Created: <strong>{{ job.created_at.strftime('%d %b %Y') if job.created_at else 'Recently' }}</strong></span>
-          {% if job.expires_at %}
-          <span>Expires: <strong style="color: #ef4444;">{{ job.expires_at.strftime('%d %b %Y') }}</strong></span>
-          {% endif %}
+          <span>Expires: <strong style="color: {{ '#ef4444' if job.expires_at else 'var(--text-muted)' }};">{{ job.expires_at.strftime('%d %b %Y') if job.expires_at else 'Open Drive' }}</strong></span>
         </div>
       </div>
 
-      <!-- Action Toolbar -->
+      <!-- Planned 3-Tier Uniform Action Toolbar -->
       <div class="drive-actions-wrapper">
-        <!-- Top Tier: Drive Administration & Student Preview -->
-        <div class="drive-actions-row top-tier">
-          <button type="button" class="btn-drive-action" onclick="openJobStudentPreview({{ loop.index0 }})" style="background: #f5f3ff; color: #5b21b6; border-color: #ddd6fe;" title="View Full Details &amp; Student Card Preview in Popup">
-            <i class="ph-bold ph-eye"></i> View / Preview
+        <!-- Tier 1: View Full Details & Inspect Applicants -->
+        <div class="drive-actions-row">
+          <button type="button" class="btn-drive-action view-details" onclick="openJobStudentPreview({{ loop.index0 }})" title="View Full JD, Brochure, Portal Link &amp; Student Preview">
+            <i class="ph-bold ph-eye"></i> <span>View Details</span>
           </button>
-          <button type="button" class="btn-drive-action" onclick="openLiveApplicantsModal('{{ job._id }}')" style="background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe;" title="See who applied on-screen without downloading Excel">
-            <i class="ph-bold ph-users"></i> Applied ({{ job.applicant_count or 0 }})
+          <button type="button" class="btn-drive-action applied-live" onclick="openLiveApplicantsModal('{{ job._id }}')" title="See who applied on-screen without downloading Excel">
+            <i class="ph-bold ph-users"></i> <span>Applied ({{ job.applicant_count or 0 }})</span>
           </button>
-          <button type="button" class="btn-drive-action edit" onclick="openJobModal({{ loop.index0 }})" title="Edit Recruitment Drive Details">
-            <i class="ph-bold ph-pencil-simple"></i> Edit
-          </button>
+        </div>
 
+        <!-- Tier 2: Drive Administration (Equal 2-col or 3-col Row) -->
+        <div class="drive-actions-row {% if job.status != 'published' %}tier-3col{% endif %}">
           {% if job.status != 'published' %}
           <button type="button" class="btn-drive-action publish" onclick="publishJobAction('{{ job._id }}')" title="Publish Drive Live">
-            <i class="ph-bold ph-megaphone"></i> Publish
+            <i class="ph-bold ph-megaphone"></i> <span>Publish</span>
           </button>
           {% endif %}
-
-          <form action="{{ url_for('delete_job', job_id=job._id) }}" method="POST" onsubmit="return confirm('Permanently remove this recruitment drive?');" style="margin: 0; display: inline-flex;">
+          <button type="button" class="btn-drive-action edit" onclick="openJobModal({{ loop.index0 }})" title="Edit Recruitment Drive Details">
+            <i class="ph-bold ph-pencil-simple"></i> <span>Edit</span>
+          </button>
+          <form action="{{ url_for('delete_job', job_id=job._id) }}" method="POST" onsubmit="return confirm('Permanently remove this recruitment drive?');">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
             <button type="submit" class="btn-drive-action danger" title="Permanently Delete Drive">
-              <i class="ph-bold ph-trash"></i> Delete
+              <i class="ph-bold ph-trash"></i> <span>Delete</span>
             </button>
           </form>
         </div>
 
-        <!-- Bottom Tier: Excel Reporting & Candidate Shortlists -->
+        <!-- Tier 3: Excel Exports -->
         <div class="drive-actions-row export-tier">
           <a href="{{ url_for('export_job_stages_excel', job_id=job._id) }}" class="btn-drive-action stage-excel" title="Download Candidate Stage Progression Excel (.xlsx)">
-            <i class="ph-bold ph-file-xls"></i> Stage Excel
+            <i class="ph-bold ph-file-xls"></i> <span>Stage Excel</span>
           </a>
 
           <a href="{{ url_for('export_eligible_students', job_id=job._id) }}" class="btn-drive-action hr-sheet" title="Download Recruiter Master Shortlist">
-            <i class="ph-bold ph-download-simple"></i> HR Sheet
+            <i class="ph-bold ph-download-simple"></i> <span>HR Sheet</span>
           </a>
         </div>
       </div>
@@ -1148,9 +1195,25 @@
       if (existingFileInfo) existingFileInfo.style.display = 'none';
     }
 
+    modal.dataset.currentIndex = String(cardIndex);
+    modal.dataset.currentJobId = job._id ? String(job._id) : '';
     modal.classList.add('active');
     modal.style.display = 'flex';
     document.body.style.overflow = 'hidden';
+  }
+
+  function pvEditCurrentJob() {
+    const modal = document.getElementById('jobStudentPreviewModal');
+    const idx = modal ? parseInt(modal.dataset.currentIndex || '-1', 10) : -1;
+    closeJobStudentPreview();
+    if (idx >= 0) openJobModal(idx);
+  }
+
+  function pvViewCurrentApplicants() {
+    const modal = document.getElementById('jobStudentPreviewModal');
+    const jid = modal ? (modal.dataset.currentJobId || '') : '';
+    closeJobStudentPreview();
+    if (jid && typeof openLiveApplicantsModal === 'function') openLiveApplicantsModal(jid);
   }
 
   function closeJobModal() {
@@ -1261,9 +1324,25 @@
       extBox.style.display = 'none';
     }
 
+    modal.dataset.currentIndex = String(cardIndex);
+    modal.dataset.currentJobId = job._id ? String(job._id) : '';
     modal.classList.add('active');
     modal.style.display = 'flex';
     document.body.style.overflow = 'hidden';
+  }
+
+  function pvEditCurrentJob() {
+    const modal = document.getElementById('jobStudentPreviewModal');
+    const idx = modal ? parseInt(modal.dataset.currentIndex || '-1', 10) : -1;
+    closeJobStudentPreview();
+    if (idx >= 0) openJobModal(idx);
+  }
+
+  function pvViewCurrentApplicants() {
+    const modal = document.getElementById('jobStudentPreviewModal');
+    const jid = modal ? (modal.dataset.currentJobId || '') : '';
+    closeJobStudentPreview();
+    if (jid && typeof openLiveApplicantsModal === 'function') openLiveApplicantsModal(jid);
   }
 
   function closeJobStudentPreview() {
@@ -1324,6 +1403,17 @@
             <a id="pvAttachmentLink" href="#" target="_blank" style="display: none; align-items: center; gap: 0.3rem; font-size: 0.76rem; font-weight: 700; padding: 0.35rem 0.7rem; border-radius: 8px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; text-decoration: none;"><i class="ph-bold ph-file-pdf"></i> Download JD PDF</a>
             <a id="pvExternalLink" href="#" target="_blank" style="display: none; align-items: center; gap: 0.3rem; font-size: 0.76rem; font-weight: 700; padding: 0.35rem 0.7rem; border-radius: 8px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; text-decoration: none;"><i class="ph-bold ph-arrow-square-out"></i> Company Portal</a>
           </div>
+        </div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1rem;">
+          <button type="button" onclick="pvViewCurrentApplicants()" class="btn btn-primary btn-sm" style="flex: 1 1 140px; justify-content: center; border-radius: 10px; font-weight: 700;">
+            <i class="ph-bold ph-users"></i> Applied Roster
+          </button>
+          <button type="button" onclick="pvEditCurrentJob()" class="btn btn-secondary btn-sm" style="flex: 1 1 120px; justify-content: center; border-radius: 10px; font-weight: 700;">
+            <i class="ph-bold ph-pencil-simple"></i> Edit Drive
+          </button>
+          <button type="button" onclick="closeJobStudentPreview()" class="btn btn-secondary btn-sm" style="flex: 0 1 auto; justify-content: center; border-radius: 10px; font-weight: 700;">
+            Close
+          </button>
         </div>
       </div>
     </div>
