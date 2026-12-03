@@ -554,16 +554,19 @@
     display: flex;
     align-items: center;
     gap: 0.85rem;
+    min-width: 0;
   }
 
-  .company-cell-flex > div {
+  .company-cell-flex > div:not(.company-avatar-box) {
     min-width: 0;
     flex: 1 1 auto;
   }
 
   .company-avatar-box {
-    width: 38px;
-    height: 38px;
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
     border-radius: 10px;
     color: #ffffff;
     display: flex;
@@ -571,7 +574,7 @@
     justify-content: center;
     font-weight: 800;
     font-size: 1rem;
-    flex-shrink: 0;
+    flex: 0 0 38px !important;
   }
 
   .package-pill-tag {
@@ -820,11 +823,11 @@
 
   <!-- ============================================================
        0. SUPER ADMIN PRIORITY NOTIFICATION & APPROVAL ALERT MODAL
-       (Displayed first upon Super Admin login when pending approvals exist)
+       (Displayed once upon Super Admin login, or when NEW pending items arrive)
        ============================================================ -->
-  {% if admin_level == 'super_admin' and pending_students and pending_students|length > 0 %}
-  <div id="superAdminAlertModal" style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(6px); z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 0.75rem;">
-    <div class="priority-auth-modal-card" style="background: var(--surface); border: 2px solid #f59e0b; border-radius: 20px; max-width: 720px; width: 100%; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.45); overflow: hidden; position: relative;">
+  {% if admin_level == 'super_admin' and show_priority_modal and pending_students and pending_students|length > 0 %}
+  <div id="superAdminAlertModal" style="position: fixed; inset: 0; width: 100vw; height: 100vh; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(6px); z-index: 30000; display: flex; align-items: center; justify-content: center; padding: 0.75rem; box-sizing: border-box;">
+    <div class="priority-auth-modal-card" style="background: var(--surface); border: 2px solid #f59e0b; border-radius: 20px; max-width: 720px; width: 100%; max-height: 88vh; display: flex; flex-direction: column; flex-wrap: nowrap; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.45); overflow: hidden; position: relative; box-sizing: border-box;">
       
       <!-- Modal Header -->
       <div class="priority-auth-modal-header" style="padding: 1rem 1.15rem; background: linear-gradient(135deg, #fffbeb, #fef3c7); border-bottom: 1.5px solid #fde68a; display: flex; justify-content: space-between; align-items: center; position: relative; flex-shrink: 0;">

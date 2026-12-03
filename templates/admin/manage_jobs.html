@@ -1195,25 +1195,9 @@
       if (existingFileInfo) existingFileInfo.style.display = 'none';
     }
 
-    modal.dataset.currentIndex = String(cardIndex);
-    modal.dataset.currentJobId = job._id ? String(job._id) : '';
     modal.classList.add('active');
     modal.style.display = 'flex';
     document.body.style.overflow = 'hidden';
-  }
-
-  function pvEditCurrentJob() {
-    const modal = document.getElementById('jobStudentPreviewModal');
-    const idx = modal ? parseInt(modal.dataset.currentIndex || '-1', 10) : -1;
-    closeJobStudentPreview();
-    if (idx >= 0) openJobModal(idx);
-  }
-
-  function pvViewCurrentApplicants() {
-    const modal = document.getElementById('jobStudentPreviewModal');
-    const jid = modal ? (modal.dataset.currentJobId || '') : '';
-    closeJobStudentPreview();
-    if (jid && typeof openLiveApplicantsModal === 'function') openLiveApplicantsModal(jid);
   }
 
   function closeJobModal() {

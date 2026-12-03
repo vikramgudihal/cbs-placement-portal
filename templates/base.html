@@ -847,7 +847,11 @@
       // ── OFFLINE-TO-ONLINE NOTIFICATION CATCH-UP ──────────────
       async function triggerOfflineCatchupBanner() {
         if (currentUnreadCount <= 0) return;
-        if (sessionStorage.getItem('notif_catchup_dismissed')) return;
+        const userKey = "{{ session.get('user_id', 'anon') }}";
+        const seenKey = 'notif_catchup_seen_' + userKey;
+        const seenCount = parseInt(sessionStorage.getItem(seenKey) || '0', 10);
+        if (sessionStorage.getItem('notif_catchup_dismissed') && currentUnreadCount <= seenCount) return;
+        if (seenCount > 0 && currentUnreadCount <= seenCount) return;
 
         try {
           const resp = await fetch('/api/notifications');
@@ -856,6 +860,8 @@
 
           const unreadList = data.notifications.filter(n => !n.is_read).slice(0, 3);
           if (unreadList.length === 0) return;
+
+          sessionStorage.setItem(seenKey, String(currentUnreadCount));
 
           // Native Browser Push Alert if permitted (Free & Built-in)
           if ('Notification' in window && Notification.permission === 'granted') {
@@ -1087,6 +1093,10 @@
       };
 
       window.confirmLogout = function() {
+        try {
+          sessionStorage.removeItem('notif_catchup_dismissed');
+          Object.keys(sessionStorage).forEach(k => { if (k.startsWith('notif_catchup_seen_')) sessionStorage.removeItem(k); });
+        } catch(_) {}
         window.location.href = '/logout';
       };
 

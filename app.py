@@ -2603,6 +2603,17 @@ def admin_dashboard():
     }
     stats['pending_approvals'] = len(pending_students)
 
+    show_priority_modal = False
+    if admin_level == 'super_admin':
+        current_pending_ids = [str(pu['_id']) for pu in pending_students if pu.get('_id')]
+        current_urgent_ids = [str(nu['_id']) for nu in urgent_notifications if nu.get('_id')]
+        seen_pending = set(session.get('seen_priority_pending_ids', []))
+        seen_urgent = set(session.get('seen_priority_urgent_ids', []))
+        if current_pending_ids and ((set(current_pending_ids) - seen_pending) or (set(current_urgent_ids) - seen_urgent)):
+            show_priority_modal = True
+        session['seen_priority_pending_ids'] = current_pending_ids
+        session['seen_priority_urgent_ids'] = current_urgent_ids
+
     return render_template('admin/dashboard.html',
                          stats=stats,
                          jobs=jobs,
@@ -2613,7 +2624,8 @@ def admin_dashboard():
                          active_branch=active_branch,
                          pending_students=pending_students,
                          pending_counts=pending_counts,
-                         urgent_notifications=urgent_notifications)
+                         urgent_notifications=urgent_notifications,
+                         show_priority_modal=show_priority_modal)
 
 @app.route('/admin/jobs/add', methods=['POST'])
 @login_required(role='admin')

@@ -2463,8 +2463,8 @@ select.custom-input-field {
 
 /* Global Mobile Fixes */
 @media (max-width: 600px) {
-  /* Force all flex containers with gaps to wrap */
-  div[style*="display: flex"],
+  /* Force horizontal flex containers with gaps to wrap without breaking vertical flex-direction: column stacks */
+  div[style*="display: flex"]:not([style*="flex-direction: column"]),
   .d-flex {
     flex-wrap: wrap !important;
   }
@@ -2654,8 +2654,8 @@ select.custom-input-field {
 
 /* Global Mobile Fixes */
 @media (max-width: 600px) {
-  /* Force all flex containers with gaps to wrap */
-  div[style*="display: flex"],
+  /* Force horizontal flex containers with gaps to wrap without breaking vertical flex-direction: column stacks */
+  div[style*="display: flex"]:not([style*="flex-direction: column"]),
   .d-flex {
     flex-wrap: wrap !important;
   }
