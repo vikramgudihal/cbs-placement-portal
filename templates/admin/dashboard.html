@@ -438,13 +438,14 @@
   }
 
   .tpo-table {
-    width: 100%;
+    width: 100% !important;
+    min-width: 0 !important;
     border-collapse: collapse;
     font-size: 0.86rem;
   }
 
   .tpo-table th {
-    padding: 0.8rem 0.9rem;
+    padding: 0.72rem 0.7rem;
     background: var(--bg);
     color: var(--text-muted);
     font-weight: 700;
@@ -452,14 +453,6 @@
     text-transform: uppercase;
     letter-spacing: 0.05em;
     border-bottom: 1px solid var(--border);
-  .tpo-table {
-    width: 100% !important;
-    min-width: 0 !important;
-    border-collapse: collapse;
-  }
-
-  .tpo-table th {
-    padding: 0.72rem 0.7rem;
     text-align: left;
   }
 
@@ -470,27 +463,41 @@
   }
 
   @media (max-width: 960px) {
-    .fluid-card-container .tpo-table thead { display: none; }
+    .fluid-card-container .table-responsive-container {
+      padding: 0.75rem !important;
+      overflow-x: visible !important;
+    }
+    .fluid-card-container .tpo-table thead { display: none !important; }
     .fluid-card-container .tpo-table,
     .fluid-card-container .tpo-table tbody,
     .fluid-card-container .tpo-table tr,
     .fluid-card-container .tpo-table td {
-      display: block;
+      display: block !important;
       width: 100% !important;
       min-width: 0 !important;
       box-sizing: border-box !important;
     }
     .fluid-card-container .tpo-table tr {
-      border-bottom: 1.5px solid var(--border);
-      padding: 0.75rem 0;
+      border: 1px solid var(--border) !important;
+      border-radius: 14px !important;
+      background: var(--surface) !important;
+      padding: 0.9rem !important;
+      margin-bottom: 0.85rem !important;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
     }
     .fluid-card-container .tpo-table td {
-      padding: 0.4rem 0.75rem !important;
-      border-bottom: none;
+      padding: 0.42rem 0 !important;
+      border-bottom: 1px dashed rgba(226, 232, 240, 0.75) !important;
       text-align: left !important;
+    }
+    .fluid-card-container .tpo-table td:last-child {
+      border-bottom: none !important;
+      padding-top: 0.65rem !important;
     }
     .fluid-card-container .tpo-table td:last-child > div {
       justify-content: flex-start !important;
+      flex-wrap: wrap !important;
+      gap: 0.45rem !important;
     }
   }
 

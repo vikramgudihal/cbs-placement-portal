@@ -512,13 +512,18 @@
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.65);
-    z-index: 2000;
+    background: rgba(15, 23, 42, 0.68);
+    z-index: 35000;
     align-items: flex-start;
     justify-content: center;
-    padding: 2.5rem 1rem;
+    padding: 2rem 1rem;
     backdrop-filter: blur(8px);
     overflow-y: auto;
+    box-sizing: border-box;
+  }
+
+  .modal-overlay.active {
+    display: flex !important;
   }
 
   .modal-modern-card {
@@ -527,8 +532,10 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 24px;
-    padding: 2.5rem;
-    box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.3);
+    padding: 2rem;
+    box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.35);
+    margin: auto;
+    box-sizing: border-box;
   }
 
   [data-theme="dark"] .modal-modern-card {
@@ -1065,30 +1072,52 @@
     document.getElementById('action').value = status;
   }
 
+  function handleJobFormSubmit(e) {
+    const form = document.getElementById('jobForm');
+    if (form && !form.checkValidity()) {
+      return;
+    }
+    const actionVal = document.getElementById('action') ? document.getElementById('action').value : 'publish';
+    const submitBtns = form ? form.querySelectorAll('button[type="submit"]') : [];
+    submitBtns.forEach(b => {
+      b.disabled = true;
+    });
+    const activeBtn = e && e.submitter ? e.submitter : null;
+    if (activeBtn) {
+      activeBtn.innerHTML = `<i class="ph-bold ph-spinner ph-spin"></i> ${actionVal === 'draft' ? 'Saving Draft...' : 'Publishing Drive...'}`;
+    }
+  }
+
   function openJobModal(index = -1) {
     const modal = document.getElementById('jobModal');
     const form = document.getElementById('jobForm');
     const title = document.getElementById('jobModalTitle');
     const existingFileInfo = document.getElementById('existing-file-info');
+    if (!modal || !form) return;
+
+    // Reset submit buttons if reopened after validation or back nav
+    form.querySelectorAll('button[type="submit"]').forEach(b => { b.disabled = false; });
 
     if (index >= 0 && jobsData[index]) {
       const job = jobsData[index];
-      title.textContent = 'Edit Drive: ' + job.company_name;
+      if (title) title.textContent = 'Edit Drive: ' + (job.company_name || 'Drive');
 
-      document.getElementById('job_id').value = job._id;
-      document.getElementById('company').value = job.company_name;
-      document.getElementById('role').value = job.role;
+      document.getElementById('job_id').value = job._id || '';
+      document.getElementById('company').value = job.company_name || '';
+      document.getElementById('role').value = job.role || '';
       document.getElementById('location').value = job.location || '';
       document.getElementById('employment_type').value = job.employment_type || 'Full-time';
       document.getElementById('package').value = job.package || '';
-      document.getElementById('min_cgpa').value = job.min_cgpa || '';
+      document.getElementById('min_cgpa').value = (job.min_cgpa !== undefined && job.min_cgpa !== null) ? job.min_cgpa : '';
       document.getElementById('cgpa_policy').value = job.cgpa_policy || 'block_with_alert';
-      document.getElementById('description').value = job.description;
+      document.getElementById('description').value = job.description || '';
       document.getElementById('url').value = job.external_url || job.url || '';
       setJobBranches(job.target_branches || ['MBA', 'MCA']);
 
-      document.getElementById('drive_date').value = job.drive_date ? job.drive_date.split('T')[0] : '';
-      document.getElementById('expires_at').value = job.expires_at ? job.expires_at.split('T')[0] : '';
+      const dDate = job.drive_date ? String(job.drive_date).slice(0, 10) : '';
+      const eDate = job.expires_at ? String(job.expires_at).slice(0, 10) : '';
+      document.getElementById('drive_date').value = /^\d{4}-\d{2}-\d{2}$/.test(dDate) ? dDate : '';
+      document.getElementById('expires_at').value = /^\d{4}-\d{2}-\d{2}$/.test(eDate) ? eDate : '';
 
       // Populate Custom Requirements
       const reqs = job.custom_requirements || {};
@@ -1100,13 +1129,11 @@
 
       form.action = `/admin/jobs/edit/${job._id}`;
 
-      if (job.attachment_id) {
-        existingFileInfo.style.display = 'block';
-      } else {
-        existingFileInfo.style.display = 'none';
+      if (existingFileInfo) {
+        existingFileInfo.style.display = job.attachment_id ? 'block' : 'none';
       }
     } else {
-      title.textContent = 'New Recruitment Drive';
+      if (title) title.textContent = 'New Recruitment Drive';
       form.reset();
       document.getElementById('job_id').value = '';
       document.getElementById('url').value = '';
@@ -1118,15 +1145,20 @@
       document.getElementById('require_preferred_city').checked = false;
       document.getElementById('custom_question').value = '';
       form.action = "{{ url_for('add_job') }}";
-      existingFileInfo.style.display = 'none';
+      if (existingFileInfo) existingFileInfo.style.display = 'none';
     }
 
+    modal.classList.add('active');
     modal.style.display = 'flex';
     document.body.style.overflow = 'hidden';
   }
 
   function closeJobModal() {
-    document.getElementById('jobModal').style.display = 'none';
+    const modal = document.getElementById('jobModal');
+    if (modal) {
+      modal.classList.remove('active');
+      modal.style.display = 'none';
+    }
     document.body.style.overflow = '';
   }
 

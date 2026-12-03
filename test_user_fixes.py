@@ -2012,10 +2012,18 @@ class TestUserFixes(unittest.TestCase):
                 mjh = f.read()
             self.assertIn('tojson | forceescape', mjh)
             self.assertIn('modal.classList.add(\'active\')', mjh)
+            self.assertIn('function handleJobFormSubmit', mjh)
+
+            with open('templates/admin/manage_users.html', encoding='utf-8') as f:
+                muh = f.read()
+            self.assertIn('user-card-actions', muh)
+            self.assertIn('user-verify-btn', muh)
+            self.assertIn('user-view-btn', muh)
 
             with open('templates/admin/_applicants_modal.html', encoding='utf-8') as f:
                 amh = f.read()
             self.assertIn('modal.classList.add(\'active\')', amh)
+            self.assertIn('overflow-wrap:anywhere', amh)
 
             with open('static/css/portal-bundle.min.css', encoding='utf-8') as f:
                 bundle_css = f.read()
@@ -2023,6 +2031,7 @@ class TestUserFixes(unittest.TestCase):
                 resp_css = ' '.join(f.read().split())
             self.assertIn('MOBILE SYMMETRIC CENTERING', resp_css)
             self.assertIn('.notif-hub-wrap', bundle_css)
+            self.assertIn('[style*="display: flex"]', bundle_css)
             print("[PASS] GUESTMBA / GUESTMCA, clean batch names, detail popups, student alerts, Super Admin modals & mobile centering verified.")
         finally:
             app_mod.app.config['TESTING'] = prev_testing

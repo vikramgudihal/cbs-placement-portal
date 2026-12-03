@@ -73,28 +73,55 @@
       border-bottom: 1px solid var(--border);
       font-size: 0.86rem;
     }
-    @media (max-width: 768px) {
-      .cohort-section-card { padding: 0.85rem !important; }
+    @media (max-width: 860px) {
+      .cohort-section-card { padding: 0.9rem !important; overflow-x: visible !important; }
+      .cohort-table { min-width: 0 !important; width: 100% !important; }
       .cohort-table thead { display: none !important; }
       .cohort-table, .cohort-table tbody { display: block !important; width: 100% !important; }
       .cohort-table tr.student-row {
         display: block !important;
         margin-bottom: 0.85rem !important;
-        border: 1px solid var(--border) !important;
-        border-radius: 12px !important;
+        border: 1.5px solid var(--border) !important;
+        border-radius: 14px !important;
         background: var(--surface) !important;
-        padding: 0.85rem 1rem !important;
+        padding: 0.9rem 1rem !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
       }
       .cohort-table tr.student-row td {
-        display: block !important;
-        padding: 0.28rem 0 !important;
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        gap: 0.5rem !important;
+        flex-wrap: wrap !important;
+        padding: 0.32rem 0 !important;
         border: none !important;
-        text-align: left !important;
+        text-align: right !important;
+        white-space: normal !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      .cohort-table tr.student-row td[data-label]::before {
+        content: attr(data-label);
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        text-align: left;
       }
       .cohort-table tr.student-row td:last-child {
         border-top: 1px solid var(--border) !important;
         padding-top: 0.6rem !important;
         margin-top: 0.35rem !important;
+        justify-content: stretch !important;
+      }
+      .cohort-table tr.student-row td:last-child > div {
+        width: 100% !important;
+      }
+      .cohort-table tr.student-row td:last-child a,
+      .cohort-table tr.student-row td:last-child form {
+        flex: 1 1 auto !important;
+        justify-content: center !important;
       }
     }
   </style>
@@ -128,17 +155,17 @@
       <tbody>
         {% for student in group_list %}
         <tr class="student-row">
-          <td><strong>{{ '%02d' % loop.index }}</strong></td>
-          <td class="student-sid">
+          <td data-label="SI No"><strong>{{ '%02d' % loop.index }}</strong></td>
+          <td data-label="Student ID" class="student-sid">
             <strong>{{ student.student_info.student_id if student.student_info and student.student_info.student_id else 'N/A' }}</strong>
           </td>
-          <td class="student-name">
+          <td data-label="Name" class="student-name">
             {{ student.student_info.name if student.student_info and student.student_info.name else (student.name or 'N/A') }}
           </td>
-          <td class="student-email" style="word-break: break-all;">{{ student.email }}</td>
-          <td>{{ student.student_info.branch if student.student_info and student.student_info.branch else (student.branch_code or 'N/A') }}</td>
-          <td>{{ student.student_info.cgpa if student.student_info and student.student_info.cgpa else 'N/A' }}</td>
-          <td>
+          <td data-label="Email ID" class="student-email" style="overflow-wrap: anywhere;">{{ student.email }}</td>
+          <td data-label="Branch">{{ student.student_info.branch if student.student_info and student.student_info.branch else (student.branch_code or 'N/A') }}</td>
+          <td data-label="CGPA">{{ student.student_info.cgpa if student.student_info and student.student_info.cgpa else 'N/A' }}</td>
+          <td data-label="Status">
             {% if student.student_info and student.student_info.placement_status == 'Placed_Pending_Exit' %}
             <span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #b45309; border: 1px solid rgba(245, 158, 11, 0.3); font-size: 0.74rem; padding: 0.22rem 0.55rem; border-radius: 6px; font-weight: 700; display: inline-flex; align-items: center; gap: 0.3rem;">
               <i class="ph-bold ph-hourglass"></i> Placed (48h)

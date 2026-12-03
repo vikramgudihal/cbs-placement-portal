@@ -320,26 +320,26 @@
         </div>
 
         <!-- Card Footer: Direct TPO Action Buttons -->
-        <div style="display: flex; gap: 0.45rem; align-items: center; padding-top: 0.75rem; border-top: 1px solid var(--border);">
+        <div class="user-card-actions">
           {% if not is_appr %}
-          <button type="button" class="btn btn-sm btn-success" onclick="singleApprove('{{ user._id }}')" style="flex: 1; padding: 0.5rem 0.65rem; font-weight: 700; font-size: 0.8rem; justify-content: center; display: inline-flex; align-items: center; gap: 0.35rem;">
+          <button type="button" class="btn btn-sm btn-success user-approve-btn" onclick="singleApprove('{{ user._id }}')" style="flex: 1 1 110px; padding: 0.5rem 0.65rem; font-weight: 700; font-size: 0.8rem; justify-content: center; display: inline-flex; align-items: center; gap: 0.35rem;">
             <i class="ph-bold ph-check"></i> Approve
           </button>
-          <button type="button" onclick="singleReject('{{ user._id }}')" class="btn btn-sm" style="background: rgba(220, 38, 38, 0.1); color: var(--danger); border: 1px solid rgba(220, 38, 38, 0.2); padding: 0.5rem 0.65rem; border-radius: var(--r-sm); cursor: pointer;" title="Reject student">
+          <button type="button" onclick="singleReject('{{ user._id }}')" class="btn btn-sm user-reject-btn" style="flex: 0 0 42px; width: 42px !important; background: rgba(220, 38, 38, 0.1); color: var(--danger); border: 1px solid rgba(220, 38, 38, 0.2); padding: 0.5rem; border-radius: var(--r-sm); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;" title="Reject student">
             <i class="ph-bold ph-trash"></i>
           </button>
           {% endif %}
 
-          <button type="button" class="btn btn-sm btn-secondary" onclick="toggleVerify('{{ user._id }}')" title="{{ 'Profile is verified & marks are locked. Click to allow student to update their details' if is_ver else 'Verify marks and lock profile against modifications during recruitment drives' }}" style="flex: 1; padding: 0.5rem 0.65rem; font-size: 0.8rem; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;">
+          <button type="button" class="btn btn-sm btn-secondary user-verify-btn" onclick="toggleVerify('{{ user._id }}')" title="{{ 'Profile is verified & marks are locked. Click to allow student to update their details' if is_ver else 'Verify marks and lock profile against modifications during recruitment drives' }}">
             {% if is_ver %}
-            <i class="ph-bold ph-lock-key-open" style="color: #d97706;"></i> Allow Edit
+            <i class="ph-bold ph-lock-key-open" style="color: #d97706;"></i> <span>Allow Edit</span>
             {% else %}
-            <i class="ph-bold ph-shield-check" style="color: #2563eb;"></i> Verify &amp; Lock
+            <i class="ph-bold ph-shield-check" style="color: #2563eb;"></i> <span>Verify &amp; Lock</span>
             {% endif %}
           </button>
 
-          <a href="{{ url_for('view_student_details', user_id=user._id) }}" class="btn btn-sm btn-secondary" title="View Full Candidate Dossier" style="padding: 0.5rem 0.75rem; display: inline-flex; align-items: center; justify-content: center;">
-            <i class="ph-bold ph-eye"></i>
+          <a href="{{ url_for('view_student_details', user_id=user._id) }}" class="btn btn-sm btn-secondary user-view-btn" title="View Full Candidate Dossier">
+            <i class="ph-bold ph-eye"></i> <span>View</span>
           </a>
         </div>
       </div>
@@ -529,14 +529,68 @@
   box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
 }
 .user-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 1.1rem;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  box-sizing: border-box;
   transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
 .user-card:hover {
-  border-color: rgba(37, 99, 235, 0.3) !important;
+  border-color: rgba(37, 99, 235, 0.35) !important;
   box-shadow: 0 8px 24px -4px rgba(0,0,0,0.08) !important;
+}
+.user-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  width: 100%;
+}
+.user-card-actions .btn,
+.user-card-actions .btn-secondary {
+  width: auto !important;
+  max-width: 100%;
+  white-space: nowrap !important;
+  min-height: 40px;
+  box-sizing: border-box !important;
+}
+.user-card-actions .user-verify-btn {
+  flex: 1 1 130px !important;
+  padding: 0.48rem 0.75rem !important;
+  font-size: 0.8rem !important;
+  font-weight: 700 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0.35rem !important;
+}
+.user-card-actions .user-view-btn {
+  flex: 0 0 auto !important;
+  min-width: 82px !important;
+  padding: 0.48rem 0.85rem !important;
+  font-size: 0.8rem !important;
+  font-weight: 700 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0.32rem !important;
 }
 .user-row:hover {
   background: var(--surface-hover);
+}
+@media (max-width: 1024px) and (min-width: 769px) {
+  .users-grid-container,
+  #usersGridView {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
 }
 @media (max-width: 768px) {
   .user-view-toggle-bar {
@@ -554,10 +608,15 @@
   #usersGridView {
     grid-template-columns: 1fr !important;
     width: 100% !important;
+    gap: 0.9rem !important;
+  }
+  #usersGridView > * {
+    min-width: 0 !important;
   }
   .user-card {
     width: 100% !important;
     max-width: 100% !important;
+    padding: 1rem !important;
     box-sizing: border-box !important;
   }
 }

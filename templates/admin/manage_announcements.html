@@ -771,12 +771,17 @@
       form.action = "{{ url_for('add_announcement') }}";
     }
 
+    modal.classList.add("active");
     modal.style.display = "flex";
     document.body.style.overflow = "hidden";
   }
 
   function closeModal() {
-    document.getElementById("annModal").style.display = "none";
+    const modal = document.getElementById("annModal");
+    if (modal) {
+      modal.classList.remove("active");
+      modal.style.display = "none";
+    }
     document.body.style.overflow = "";
   }
 

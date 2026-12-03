@@ -1754,4 +1754,27 @@ table th, table td {
     min-width: 0 !important;
     width: 100% !important;
   }
+
+  /* Keep side-by-side card action buttons crisp on phones */
+  .user-card-actions .btn-secondary,
+  .drive-actions-row .btn-drive-action,
+  .notice-actions-row .btn-notice-action {
+    width: auto !important;
+  }
+}
+
+/* Tablet Layout Polish (769px – 1024px) */
+@media (min-width: 769px) and (max-width: 1024px) {
+  .modern-drives-grid,
+  .modern-items-grid,
+  .drives-grid,
+  .forms-grid,
+  .users-grid-container,
+  #usersGridView {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 1.15rem !important;
+  }
+  .app-content {
+    padding: 1.25rem 1.15rem calc(85px + env(safe-area-inset-bottom, 16px)) !important;
+  }
 }
