@@ -38,6 +38,17 @@ from utils.password_recovery import (
     send_recovery_email,
     send_portal_email,
 )
+from utils.creator_audit import build_creator_fields, attach_creator_metadata
+from utils.fcm_service import (
+    get_fcm_web_config,
+    is_fcm_server_configured,
+    is_fcm_client_configured,
+    register_fcm_token,
+    unregister_fcm_token,
+    send_fcm_to_users,
+    send_fcm_by_audience,
+    sanitize_internal_link,
+)
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'cbs-3i-cell-stable-secret-key-2026-prod-session')
@@ -119,12 +130,12 @@ limiter = Limiter(
 talisman = Talisman(
     app,
     content_security_policy={
-        'default-src': ["'self'", "https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://unpkg.com", "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com"],
+        'default-src': ["'self'", "https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://unpkg.com", "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com", "https://www.gstatic.com"],
         'img-src': ["'self'", "data:", "https:", "blob:"],
-        'script-src': ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://unpkg.com", "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com"],
+        'script-src': ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://unpkg.com", "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com", "https://www.gstatic.com"],
         'style-src': ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://unpkg.com", "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com"],
         'font-src': ["'self'", "data:", "https://fonts.gstatic.com", "https://cdn.jsdelivr.net", "https://unpkg.com", "https://cdnjs.cloudflare.com"],
-        'connect-src': ["'self'", "https://cdn.jsdelivr.net", "https://unpkg.com"]
+        'connect-src': ["'self'", "https://cdn.jsdelivr.net", "https://unpkg.com", "https://www.gstatic.com", "https://fcm.googleapis.com", "https://fcmregistrations.googleapis.com", "https://firebaseinstallations.googleapis.com"]
     },
     force_https=False  # Set to True in production with proper SSL
 )
@@ -220,6 +231,7 @@ login_logs_collection = db['login_logs']
 forms_collection = db['forms']
 form_responses_collection = db['form_responses']
 password_requests_collection = db['password_requests']
+fcm_tokens_collection = db['fcm_tokens']
 
 portal_meta_collection = db['portal_meta']
 
@@ -258,6 +270,9 @@ def ensure_production_indexes(force=False):
         forms_collection.create_index([('target_branches', 1)])
         notifications_collection.create_index([('user_id', 1), ('is_read', 1), ('created_at', -1)])
         login_logs_collection.create_index([('user_id', 1), ('login_time', -1)])
+        fcm_tokens_collection.create_index('token', unique=True)
+        fcm_tokens_collection.create_index([('user_id', 1)])
+        fcm_tokens_collection.create_index([('role', 1), ('branch', 1)])
         portal_meta_collection.update_one(
             {'_id': 'indexes_v2_ready'},
             {'$set': {'updated_at': datetime.datetime.now()}},
@@ -267,6 +282,19 @@ def ensure_production_indexes(force=False):
         app.logger.warning(f"Production index creation warning: {e}")
 
 ensure_production_indexes()
+
+try:
+    if not portal_meta_collection.find_one({'_id': 'indexes_v3_fcm_ready'}):
+        fcm_tokens_collection.create_index('token', unique=True)
+        fcm_tokens_collection.create_index([('user_id', 1)])
+        fcm_tokens_collection.create_index([('role', 1), ('branch', 1)])
+        portal_meta_collection.update_one(
+            {'_id': 'indexes_v3_fcm_ready'},
+            {'$set': {'updated_at': datetime.datetime.now()}},
+            upsert=True,
+        )
+except Exception as _fcm_idx_err:
+    app.logger.warning(f"FCM index creation warning: {_fcm_idx_err}")
 
 # Production Database Auto-Synchronizer on Boot
 def sync_production_credentials_on_boot():
@@ -876,7 +904,13 @@ def enforce_mandatory_student_onboarding():
 @app.context_processor
 def inject_notifications():
     if 'user_id' not in session:
-        return {'unread_notifications_count': 0, 'recent_notifications': [], 'current_user_photo_id': None}
+        return {
+            'unread_notifications_count': 0,
+            'recent_notifications': [],
+            'current_user_photo_id': None,
+            'fcm_web_config': {},
+            'fcm_client_enabled': False,
+        }
     
     try:
         user_id = ObjectId(session['user_id'])
@@ -895,13 +929,23 @@ def inject_notifications():
             photo_id = str(pid) if pid else ''
             session['profile_photo_id'] = photo_id
 
+        fcm_cfg = {} if session.get('is_guest') else get_fcm_web_config()
+
         return {
             'unread_notifications_count': count,
             'recent_notifications': recent,
-            'current_user_photo_id': photo_id or None
+            'current_user_photo_id': photo_id or None,
+            'fcm_web_config': fcm_cfg,
+            'fcm_client_enabled': bool(fcm_cfg),
         }
     except:
-        return {'unread_notifications_count': 0, 'recent_notifications': [], 'current_user_photo_id': None}
+        return {
+            'unread_notifications_count': 0,
+            'recent_notifications': [],
+            'current_user_photo_id': None,
+            'fcm_web_config': {},
+            'fcm_client_enabled': False,
+        }
 
 
 # --- ROUTES ---
@@ -1508,6 +1552,25 @@ def signup_post():
                     'requester_email': email,
                     'requester_id': user_id
                 })
+            # Trigger 4: Notify Super Admin, Admin & Faculty via staff feed + FCM push
+            _notify_staff_in_app(
+                title='👤 New Student Signup',
+                message=f"Student {name} ({selected_program or 'Dept'} • {student_id_code}) registered and awaits approval.",
+                link='/admin/manage-users',
+                notif_type='registration',
+                staff_levels=['admin', 'faculty'],
+                meta={'requester_email': email, 'student_id': student_id_code},
+            )
+            _dispatch_fcm_audience(
+                title='👤 New Student Signup',
+                body=f"{name} ({selected_program or 'Portal'} • {student_id_code}) awaiting approval.",
+                link='/admin/manage-users',
+                notify_students=False,
+                notify_staff=True,
+                staff_levels=['super_admin', 'admin', 'faculty'],
+                notif_type='registration',
+                tag=f"cbs-signup-{user_id}",
+            )
             _notify_users_by_email(
                 emails=[a.get('email') for a in super_admins if a.get('email')],
                 subject=f"New Student Registration: {name} ({student_id_code})",
@@ -1574,6 +1637,24 @@ def signup_post():
                     'created_at': datetime.datetime.now(),
                     'type': 'admin_registration'
                 })
+            _notify_staff_in_app(
+                title='👤 New Staff Registration',
+                message=f"New {admin_level} registration from {name} ({email}).",
+                link='/admin/manage-admins',
+                notif_type='admin_registration',
+                staff_levels=['admin', 'faculty'],
+                meta={'requester_email': email, 'admin_level': admin_level},
+            )
+            _dispatch_fcm_audience(
+                title='👤 New Staff Registration',
+                body=f"New {admin_level} signup from {name} ({email}).",
+                link='/admin/manage-admins',
+                notify_students=False,
+                notify_staff=True,
+                staff_levels=['super_admin', 'admin', 'faculty'],
+                notif_type='admin_registration',
+                tag=f"cbs-staff-signup-{user_id}",
+            )
             _notify_users_by_email(
                 emails=[a.get('email') for a in super_admins if a.get('email')],
                 subject=f"New Staff Registration ({admin_level}): {name}",
@@ -1612,6 +1693,13 @@ def signup_post():
 
 @app.route('/logout')
 def logout():
+    uid = session.get('user_id')
+    tok = session.get('fcm_device_token')
+    if uid and tok:
+        try:
+            unregister_fcm_token(db, uid, token=tok)
+        except Exception:
+            pass
     session.clear()
     return redirect(url_for('login'))
 
@@ -1724,6 +1812,91 @@ def _notify_users_by_email(
     except Exception as mail_err:
         app.logger.warning(f"Email dispatch error ({subject}): {mail_err}")
         return False
+
+
+def _dispatch_fcm_users(user_ids, title, body, link='/notifications', notif_type='general', tag='cbs-3icell-direct'):
+    """Best-effort targeted FCM HTTP v1 push; never raises into request lifecycle."""
+    try:
+        return send_fcm_to_users(
+            db=db,
+            user_ids=user_ids,
+            title=title,
+            body=body,
+            link=link,
+            notif_type=notif_type,
+            tag=tag,
+            is_testing=bool(app.config.get('TESTING')),
+            app_logger=app.logger,
+        )
+    except Exception as fcm_err:
+        app.logger.warning(f"FCM direct dispatch error: {fcm_err}")
+        return {'sent': 0, 'failed': 0, 'pruned': 0, 'skipped': True}
+
+
+def _dispatch_fcm_audience(
+    title,
+    body,
+    link='/',
+    target_branches=None,
+    notify_students=True,
+    notify_staff=True,
+    staff_levels=None,
+    notif_type='general',
+    tag='cbs-3icell-broadcast',
+):
+    """Best-effort audience-scoped FCM push with MBA/MCA isolation + staff visibility."""
+    try:
+        return send_fcm_by_audience(
+            db=db,
+            title=title,
+            body=body,
+            link=link,
+            target_branches=target_branches,
+            notify_students=notify_students,
+            notify_staff=notify_staff,
+            staff_levels=staff_levels,
+            notif_type=notif_type,
+            tag=tag,
+            is_testing=bool(app.config.get('TESTING')),
+            app_logger=app.logger,
+        )
+    except Exception as fcm_err:
+        app.logger.warning(f"FCM audience dispatch error: {fcm_err}")
+        return {'sent': 0, 'failed': 0, 'pruned': 0, 'skipped': True}
+
+
+def _notify_staff_in_app(title, message, link='/admin/dashboard', notif_type='staff_alert', staff_levels=None, meta=None, exclude_user_id=None):
+    """Insert in-app notifications for approved placement staff (Super Admin, Admin, Faculty)."""
+    try:
+        levels = list(staff_levels or ('super_admin', 'admin', 'faculty'))
+        query = {
+            'role': 'admin',
+            'admin_level': {'$in': levels},
+            'is_approved': {'$ne': False},
+        }
+        staff_users = list(users_collection.find(query, {'_id': 1, 'email': 1}))
+        ex_str = str(exclude_user_id) if exclude_user_id else None
+        now = datetime.datetime.now()
+        docs = []
+        for su in staff_users:
+            if ex_str and str(su['_id']) == ex_str:
+                continue
+            docs.append({
+                'user_id': su['_id'],
+                'title': title,
+                'message': message,
+                'link': sanitize_internal_link(link, '/admin/dashboard'),
+                'is_read': False,
+                'created_at': now,
+                'type': notif_type,
+                'meta': meta or {},
+            })
+        if docs:
+            notifications_collection.insert_many(docs)
+        return len(docs)
+    except Exception as staff_err:
+        app.logger.warning(f"Staff in-app notify error: {staff_err}")
+        return 0
 
 
 def _notify_super_admins_recovery(user_email, user_name):
@@ -2625,7 +2798,9 @@ def admin_dashboard():
                          pending_students=pending_students,
                          pending_counts=pending_counts,
                          urgent_notifications=urgent_notifications,
-                         show_priority_modal=show_priority_modal)
+                         show_priority_modal=show_priority_modal,
+                         fcm_server_enabled=is_fcm_server_configured(),
+                         fcm_client_enabled=is_fcm_client_configured())
 
 @app.route('/admin/jobs/add', methods=['POST'])
 @login_required(role='admin')
@@ -2725,6 +2900,7 @@ def add_job():
             'custom_question': (request.form.get('custom_question') or '').strip()
         }
 
+        creator_meta = build_creator_fields(db, session.get('user_id'), session)
         job_doc = {
             'company_name': company,
             'role': role_name,
@@ -2742,8 +2918,7 @@ def add_job():
             'attachment_id': attachment_id,
             'external_url': url,
             'custom_requirements': custom_requirements,
-            'created_by': session.get('email'),
-            'created_by_id': ObjectId(session['user_id']),
+            **creator_meta,
             'author_role': admin_level,
             'status': 'published' if action == 'publish' else 'draft',
             'created_at': datetime.datetime.now(),
@@ -2753,7 +2928,7 @@ def add_job():
 
         result = jobs_collection.insert_one(job_doc)
 
-        # Only notify students in targeted branches if published
+        # Only notify students in targeted branches + all Staff if published
         if action == 'publish':
             students = _query_students_by_target_branches(target_branches, min_cgpa=0.0)
             notifications = []
@@ -2779,6 +2954,24 @@ def add_job():
 
             if notifications:
                 notifications_collection.insert_many(notifications)
+
+            _notify_staff_in_app(
+                title=f"🎯 Drive Published: {company}",
+                message=f"{role_name} ({audience_text}) posted by {creator_meta.get('created_by_name') or session.get('email')}.",
+                link='/admin/jobs/manage',
+                notif_type='job_posting',
+                meta={'job_id': str(result.inserted_id)},
+            )
+            _dispatch_fcm_audience(
+                title=f"🎯 New Placement Drive: {company}",
+                body=f"{role_name} ({audience_text}) • {package or 'See portal details'}. Apply now!",
+                link='/student/jobs',
+                target_branches=target_branches,
+                notify_students=True,
+                notify_staff=True,
+                notif_type='job_posting',
+                tag=f"cbs-job-{result.inserted_id}",
+            )
 
             flash(f"Job published for {audience_text}! Notifications sent to {len(notifications)} matching students.", "success")
             _notify_users_by_email(
@@ -3554,6 +3747,8 @@ def manage_jobs():
     job_filter = target_branch_item_query(active_branch)
 
     jobs = _enrich_jobs_applicant_counts(list(jobs_collection.find(job_filter).sort('created_at', -1)))
+    if session.get('admin_level') == 'super_admin':
+        attach_creator_metadata(db, jobs)
 
     # Prepare jobs for both display (datetimes) and JSON (strings)
     for job in jobs:
@@ -3759,6 +3954,23 @@ def publish_job(job_id):
                 badge_color='#2563eb',
                 use_bcc=True,
             )
+        _notify_staff_in_app(
+            title=f"🎯 Drive Published: {job.get('company_name')}",
+            message=f"{job.get('role')} ({audience_text}) published with deadline {new_expiry.strftime('%d %b %Y')}.",
+            link='/admin/jobs/manage',
+            notif_type='job_posting',
+            meta={'job_id': str(job_id)},
+        )
+        _dispatch_fcm_audience(
+            title=f"🎯 Drive Open: {job.get('company_name')}",
+            body=f"{job.get('role')} ({audience_text}) is now open until {new_expiry.strftime('%d %b %Y')}.",
+            link='/student/jobs',
+            target_branches=target_branches,
+            notify_students=True,
+            notify_staff=True,
+            notif_type='job_posting',
+            tag=f"cbs-job-{job_id}",
+        )
             
         flash(f"Job '{job.get('company_name')}' published successfully with deadline extended to {new_expiry.strftime('%d %b %Y')}!", "success")
         return redirect(url_for('manage_jobs'))
@@ -3850,13 +4062,13 @@ def add_announcement():
             target_branches = parse_target_branches(raw_targets, fallback_branch='ALL')
         audience_text = format_branch_audience_label(target_branches)
 
+        ann_creator = build_creator_fields(db, session.get('user_id'), session)
         ann = {
             'title': title,
             'content': content,
             'category': category,
             'priority': priority,
-            'created_by': session.get('email'),
-            'created_by_id': ObjectId(session['user_id']),
+            **ann_creator,
             'author_role': session.get('admin_level'),
             'status': 'published' if action == 'publish' else 'draft',
             'target_all_students': (set(target_branches) == set(SUPPORTED_BRANCHES)),
@@ -3902,6 +4114,23 @@ def add_announcement():
                     badge_color='#dc2626' if priority == 'urgent' else '#2563eb',
                     use_bcc=True,
                 )
+            _notify_staff_in_app(
+                title=f"{priority_icon} Circular: {title}",
+                message=f"[{audience_text}] {category} circular posted by {ann_creator.get('created_by_name') or session.get('email')}.",
+                link='/admin/announcements/manage',
+                notif_type='announcement',
+                meta={'announcement_id': str(res.inserted_id)},
+            )
+            _dispatch_fcm_audience(
+                title=f"{priority_icon} {category}: {title}",
+                body=f"[{audience_text}] {content[:140]}",
+                link='/student/announcements',
+                target_branches=target_branches,
+                notify_students=True,
+                notify_staff=True,
+                notif_type='announcement',
+                tag=f"cbs-ann-{res.inserted_id}",
+            )
             flash(f"Notice published for {audience_text}! Notifications sent to {len(notifications)} matching students.", "success")
         else:
             flash("Notice saved successfully." if action == 'draft' else f"Notice published for {audience_text}.", "success")
@@ -4048,6 +4277,23 @@ def edit_job(job_id):
                     badge_color='#2563eb',
                     use_bcc=True,
                 )
+            _notify_staff_in_app(
+                title=f"🎯 Drive Updated: {update_doc['company_name']}",
+                message=f"{update_doc['role']} ({audience_text}) updated/published by {session.get('email')}.",
+                link='/admin/jobs/manage',
+                notif_type='job_posting',
+                meta={'job_id': str(job_id)},
+            )
+            _dispatch_fcm_audience(
+                title=f"🎯 Drive Update: {update_doc['company_name']}",
+                body=f"{update_doc['role']} ({audience_text}) published/updated on portal.",
+                link='/student/jobs',
+                target_branches=target_branches,
+                notify_students=True,
+                notify_staff=True,
+                notif_type='job_posting',
+                tag=f"cbs-job-{job_id}",
+            )
 
         flash("Job updated successfully.", "success")
         return redirect(url_for('manage_jobs'))
@@ -4114,6 +4360,8 @@ def manage_announcements():
 
     announcements = list(announcements_collection.find(ann_filter).sort('created_at', -1))
     enrich_announcements_attachments(announcements)
+    if session.get('admin_level') == 'super_admin':
+        attach_creator_metadata(db, announcements)
 
     # Prepare for both display and JSON
     announcements_data = []
@@ -4330,6 +4578,23 @@ def publish_announcement(ann_id):
                     badge_color='#dc2626' if priority == 'urgent' else '#2563eb',
                     use_bcc=True,
                 )
+            _notify_staff_in_app(
+                title=f"{priority_icon} Circular Published: {ann['title']}",
+                message=f"[{audience_text}] {category} notice published on Notice Board.",
+                link='/admin/announcements/manage',
+                notif_type='announcement',
+                meta={'announcement_id': str(ann_id)},
+            )
+            _dispatch_fcm_audience(
+                title=f"{priority_icon} {category}: {ann['title']}",
+                body=f"[{audience_text}] {ann.get('content', '')[:140]}",
+                link='/student/announcements',
+                target_branches=target_branches,
+                notify_students=True,
+                notify_staff=True,
+                notif_type='announcement',
+                tag=f"cbs-ann-{ann_id}",
+            )
         
         flash("Announcement published successfully!", "success")
         return redirect(url_for('manage_announcements'))
@@ -5223,6 +5488,14 @@ def update_application_status(app_id):
             badge_text='Application Update',
             badge_color='#059669' if new_status == 'Selected' else '#2563eb',
         )
+        _dispatch_fcm_users(
+            user_ids=[app_doc['student_id']],
+            title=notif_title,
+            body=notif_msg,
+            link=notif_link,
+            notif_type='placed_offer' if new_status == 'Selected' else 'status_update',
+            tag=f"cbs-app-{app_id}",
+        )
 
     flash(f"Status updated to '{new_status}' successfully", "success")
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.accept_mimetypes.best == 'application/json':
@@ -5345,6 +5618,16 @@ def batch_status_update():
                 badge_text='Application Update',
                 badge_color='#2563eb',
                 use_bcc=True,
+            )
+        batch_uids = [t.get('student_id') for t in target_apps if t.get('student_id')]
+        if batch_uids:
+            _dispatch_fcm_users(
+                user_ids=batch_uids,
+                title=f"Application Update: {new_status}",
+                body=f"Your campus placement application status has been updated to '{new_status}'.",
+                link='/student/dashboard' if new_status == 'Selected' else '/student/applications',
+                notif_type='placed_offer' if new_status == 'Selected' else 'status_update',
+                tag=f"cbs-batch-status-{new_status.lower()}",
             )
         flash(f"Updated {res.modified_count} application(s) to '{new_status}'.", "success")
     return redirect(request.referrer or url_for('view_applications'))
@@ -5478,6 +5761,14 @@ def bulk_advance_applications():
             badge_text='Application Update',
             badge_color='#059669' if target_status == 'Selected' else '#2563eb',
             use_bcc=True,
+        )
+        _dispatch_fcm_users(
+            user_ids=list(matched_user_ids),
+            title=notif_title,
+            body=notif_msg,
+            link='/student/applications',
+            notif_type='status_update',
+            tag=f"cbs-bulk-advance-{target_status.lower()}",
         )
 
     flash(f"Batch Advancement Complete: Updated {result.modified_count} application(s) to '{target_status}'. Notified {len(matched_user_ids)} student(s).", "success")
@@ -5886,27 +6177,207 @@ def mark_read(notif_id):
 @app.route('/api/notifications/sync', methods=['POST'])
 @login_required()
 def sync_notifications():
-    """Sync offline notifications"""
+    """Sync offline notifications (scoped strictly to authenticated non-guest owner)."""
     if 'user_id' not in session:
         return {'status': 'error', 'message': 'Not logged in'}, 401
-    
+    if session.get('is_guest'):
+        return {'status': 'error', 'message': 'Guest preview cannot modify notifications'}, 403
+
     try:
-        data = request.get_json()
-        if data:
-            # Save notification to database
+        data = request.get_json(silent=True) or {}
+        if data and data.get('title'):
+            # Save notification strictly scoped to logged-in user with sanitized internal link
             notifications_collection.insert_one({
                 'user_id': ObjectId(session['user_id']),
-                'title': data.get('title'),
-                'message': data.get('message'),
-                'link': data.get('link', '/'),
+                'title': str(data.get('title', ''))[:160],
+                'message': str(data.get('message', ''))[:500],
+                'link': sanitize_internal_link(data.get('link'), '/'),
                 'is_read': False,
                 'created_at': datetime.datetime.now(),
                 'offline_synced': True,
-                'type': data.get('type', 'general')
+                'type': str(data.get('type', 'general'))[:40]
             })
         return {'status': 'success'}
     except Exception as e:
         return {'status': 'error', 'message': str(e)}, 500
+
+
+@app.route('/api/fcm/register-token', methods=['POST'])
+@login_required()
+def api_fcm_register_token():
+    """Register/refresh authenticated user's browser FCM token using server-derived role & branch."""
+    if session.get('is_guest'):
+        return jsonify({'success': False, 'error': 'Guest preview accounts cannot register push tokens.'}), 403
+
+    uid = session.get('user_id')
+    if not uid or not ObjectId.is_valid(str(uid)):
+        return jsonify({'success': False, 'error': 'Invalid user session.'}), 401
+
+    user_doc = users_collection.find_one({'_id': ObjectId(uid)}, {'is_approved': 1, 'is_active': 1, 'role': 1})
+    if not user_doc or user_doc.get('is_approved') is False:
+        return jsonify({'success': False, 'error': 'Only approved accounts can subscribe to push alerts.'}), 403
+
+    payload = request.get_json(silent=True) or {}
+    token = (payload.get('token') or '').strip()
+    user_agent = (request.headers.get('User-Agent') or '')[:240]
+
+    ok, msg, scope = register_fcm_token(db, uid, token, user_agent=user_agent)
+    if not ok:
+        return jsonify({'success': False, 'error': msg}), 400
+
+    session['fcm_device_token'] = token
+    safe_scope = {
+        'role': scope.get('role', ''),
+        'admin_level': scope.get('admin_level', ''),
+        'branch': scope.get('branch', ''),
+    } if isinstance(scope, dict) else {}
+    return jsonify({
+        'success': True,
+        'message': msg,
+        'scope': safe_scope,
+    })
+
+
+@app.route('/api/fcm/unregister-token', methods=['POST'])
+@login_required()
+def api_fcm_unregister_token():
+    """Remove an FCM token owned by the logged-in user (e.g. logout or manual opt-out)."""
+    uid = session.get('user_id')
+    payload = request.get_json(silent=True) or {}
+    token = (payload.get('token') or session.pop('fcm_device_token', '') or '').strip() or None
+    removed = unregister_fcm_token(db, uid, token=token)
+    return jsonify({'success': True, 'removed': removed})
+
+
+@app.route('/admin/notifications/broadcast', methods=['POST'])
+@login_required(role='admin')
+def admin_broadcast_notification():
+    """Trigger 6: Super Admin custom Share/Broadcast alert across selected portal audiences."""
+    uid = session.get('user_id')
+    actor = users_collection.find_one({'_id': ObjectId(uid)}, {'role': 1, 'admin_level': 1, 'is_approved': 1, 'full_name': 1, 'email': 1}) if uid and ObjectId.is_valid(str(uid)) else None
+    if not actor or actor.get('role') != 'admin' or actor.get('admin_level') != 'super_admin' or actor.get('is_approved') is False:
+        msg = "Unauthorized: Only verified Super Admins can broadcast portal-wide messages."
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.is_json:
+            return jsonify({'success': False, 'error': msg}), 403
+        flash(msg, "error")
+        return redirect(url_for('admin_dashboard'))
+
+    payload = request.get_json(silent=True) if request.is_json else request.form
+    title = (payload.get('title') or '').strip()[:120]
+    message = (payload.get('message') or '').strip()[:600]
+    audience = (payload.get('audience') or 'all').strip().lower()
+    raw_link = (payload.get('link') or '').strip()
+    send_email_flag = str(payload.get('send_email', '')).lower() in ('1', 'true', 'yes', 'on')
+
+    if not title or not message:
+        msg = "Please provide both a headline title and message body for the broadcast."
+        if request.is_json:
+            return jsonify({'success': False, 'error': msg}), 400
+        flash(msg, "warning")
+        return redirect(request.referrer or url_for('admin_dashboard'))
+
+    if audience not in ('all', 'students', 'mba', 'mca', 'staff'):
+        audience = 'all'
+
+    safe_link = sanitize_internal_link(raw_link or ('/admin/dashboard' if audience == 'staff' else '/notifications'), '/notifications')
+
+    target_user_ids = []
+    target_branches = None
+    notify_students = False
+    notify_staff = False
+
+    if audience in ('all', 'students', 'mba', 'mca'):
+        notify_students = True
+        if audience == 'mba':
+            target_branches = ['MBA']
+        elif audience == 'mca':
+            target_branches = ['MCA']
+        else:
+            target_branches = ['MBA', 'MCA']
+
+        students = _query_students_by_target_branches(target_branches, min_cgpa=0.0)
+        for s in students:
+            if s.get('user_id'):
+                target_user_ids.append(s['user_id'])
+
+    if audience in ('all', 'staff'):
+        notify_staff = True
+        staff_docs = list(users_collection.find(
+            {'role': 'admin', 'admin_level': {'$in': ['super_admin', 'admin', 'faculty']}, 'is_approved': {'$ne': False}},
+            {'_id': 1}
+        ))
+        for su in staff_docs:
+            target_user_ids.append(su['_id'])
+
+    # Deduplicate ObjectIds cleanly while preserving order
+    unique_uids = list(dict.fromkeys([u for u in target_user_ids if isinstance(u, ObjectId)]))
+    audience_labels = {
+        'all': 'All Portal Users',
+        'students': 'All Students (MBA & MCA)',
+        'mba': 'MBA Department Only',
+        'mca': 'MCA Department Only',
+        'staff': 'Super Admin, Admin & Faculty',
+    }
+    audience_label = audience_labels.get(audience, 'Portal Users')
+    sender_name = actor.get('full_name') or session.get('email') or 'Super Admin'
+
+    now = datetime.datetime.now()
+    in_app_docs = [
+        {
+            'user_id': tuid,
+            'title': f"📣 {title}",
+            'message': f"{message} (Shared by {sender_name})",
+            'link': safe_link,
+            'is_read': False,
+            'created_at': now,
+            'type': 'super_admin_broadcast',
+            'audience': audience,
+            'sent_by': actor.get('email') or session.get('email'),
+        }
+        for tuid in unique_uids
+    ]
+    if in_app_docs:
+        notifications_collection.insert_many(in_app_docs)
+
+    fcm_res = _dispatch_fcm_audience(
+        title=f"📣 {title}",
+        body=message[:180],
+        link=safe_link,
+        target_branches=target_branches,
+        notify_students=notify_students,
+        notify_staff=notify_staff,
+        staff_levels=['super_admin', 'admin', 'faculty'],
+        notif_type='super_admin_broadcast',
+        tag=f"cbs-broadcast-{int(now.timestamp())}",
+    )
+
+    if send_email_flag and unique_uids:
+        _notify_users_by_email(
+            user_ids=unique_uids,
+            subject=f"CBS 3i-cell Alert: {title}",
+            headline=title,
+            body_lines=[f"Audience: {audience_label}", message, f"— Shared via Placement Cell ({sender_name})"],
+            link_path=safe_link,
+            cta_label='Open Placement Portal',
+            badge_text=f"Broadcast • {audience_label}",
+            badge_color='#4f46e5',
+            use_bcc=True,
+        )
+
+    if request.is_json:
+        return jsonify({
+            'success': True,
+            'audience': audience_label,
+            'in_app_count': len(in_app_docs),
+            'fcm': fcm_res,
+        })
+
+    flash(
+        f"Broadcast delivered to {len(in_app_docs)} account(s) in '{audience_label}'"
+        + (f" ({fcm_res.get('sent', 0)} push device(s) notified)." if fcm_res.get('sent') else "."),
+        "success"
+    )
+    return redirect(request.referrer or url_for('admin_dashboard'))
 
 
 @app.route('/api/notifications/send-external', methods=['POST'])
@@ -5914,11 +6385,11 @@ def sync_notifications():
 def send_external_notification():
     """Send notification to specific user(s) externally"""
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         user_ids = data.get('user_ids', [])
-        title = data.get('title')
-        message = data.get('message')
-        link = data.get('link', '/student/dashboard')
+        title = (data.get('title') or '').strip()[:140]
+        message = (data.get('message') or '').strip()[:600]
+        link = sanitize_internal_link(data.get('link'), '/student/dashboard')
         
         if not user_ids or not title:
             return {'status': 'error', 'message': 'Missing user_ids or title'}, 400
@@ -5936,13 +6407,14 @@ def send_external_notification():
                     'type': 'external',
                     'sent_by': session.get('email')
                 })
-            except:
+            except Exception:
                 continue
         
         if notifications:
             notifications_collection.insert_many(notifications)
+            target_uids = [n['user_id'] for n in notifications]
             _notify_users_by_email(
-                user_ids=[n['user_id'] for n in notifications],
+                user_ids=target_uids,
                 subject=f"CBS Alert: {title}",
                 headline=title,
                 body_lines=[message] if message else ["You have a new notice on the CBS 3i-cell Placement Portal."],
@@ -5951,6 +6423,14 @@ def send_external_notification():
                 badge_text='Placement Cell Notice',
                 badge_color='#2563eb',
                 use_bcc=True,
+            )
+            _dispatch_fcm_users(
+                user_ids=target_uids,
+                title=title,
+                body=message or "You have a new notice on CBS 3i-cell Placement Portal.",
+                link=link,
+                notif_type='external',
+                tag='cbs-external-notice',
             )
         
         return {'status': 'success', 'sent': len(notifications)}

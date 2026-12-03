@@ -375,6 +375,47 @@
     justify-content: space-between;
   }
 
+  .creator-audit-strip {
+    margin-top: 0.65rem;
+    padding: 0.5rem 0.7rem;
+    border-radius: 10px;
+    background: rgba(79, 70, 229, 0.06);
+    border: 1px solid rgba(79, 70, 229, 0.18);
+    display: flex;
+    flex-direction: column;
+    gap: 0.16rem;
+    min-width: 0;
+  }
+
+  .creator-audit-top {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--text-main);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .creator-audit-top i {
+    color: var(--job-indigo, #4f46e5);
+    flex-shrink: 0;
+    font-size: 0.85rem;
+  }
+
+  .creator-audit-email {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-left: 1.18rem;
+  }
+
   /* Planned Uniform Action Toolbar (3 Balanced Tiers) */
   .drive-actions-wrapper {
     display: flex;
@@ -814,6 +855,16 @@
           <span>Created: <strong>{{ job.created_at.strftime('%d %b %Y') if job.created_at else 'Recently' }}</strong></span>
           <span>Expires: <strong style="color: {{ '#ef4444' if job.expires_at else 'var(--text-muted)' }};">{{ job.expires_at.strftime('%d %b %Y') if job.expires_at else 'Open Drive' }}</strong></span>
         </div>
+
+        {% if session.get('admin_level') == 'super_admin' %}
+        <div class="creator-audit-strip" title="Posted by {{ job.creator_name or 'Placement Staff' }} ({{ job.creator_email or 'N/A' }})">
+          <div class="creator-audit-top">
+            <i class="ph-bold ph-user-circle-check"></i>
+            <span>Posted by: {{ job.creator_name or 'Placement Staff' }} ({{ job.creator_role_label or 'Staff' }})</span>
+          </div>
+          <div class="creator-audit-email">{{ job.creator_email or 'Email not recorded' }}</div>
+        </div>
+        {% endif %}
       </div>
 
       <!-- Planned 3-Tier Uniform Action Toolbar -->

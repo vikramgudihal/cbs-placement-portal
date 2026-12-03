@@ -7,6 +7,7 @@
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <meta name="theme-color" content="#1e3a8a" />
+    <meta name="csrf-token" content="{{ csrf_token() }}" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta
       name="apple-mobile-web-app-status-bar-style"
@@ -1098,7 +1099,28 @@
         try {
           sessionStorage.removeItem('notif_catchup_dismissed');
           Object.keys(sessionStorage).forEach(k => { if (k.startsWith('notif_catchup_seen_')) sessionStorage.removeItem(k); });
+          localStorage.removeItem('cbs_fcm_synced_meta');
         } catch(_) {}
+        const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+        const activeToken = window.__CBS_ACTIVE_FCM_TOKEN__ || '';
+        if (isPortalAuthenticated && csrfMeta) {
+          Promise.race([
+            fetch('/api/fcm/unregister-token', {
+              method: 'POST',
+              credentials: 'same-origin',
+              keepalive: true,
+              headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfMeta.getAttribute('content') || ''
+              },
+              body: JSON.stringify({ token: activeToken })
+            }).catch(() => {}),
+            new Promise(resolve => setTimeout(resolve, 220))
+          ]).finally(() => {
+            window.location.href = '/logout';
+          });
+          return;
+        }
         window.location.href = '/logout';
       };
 
@@ -1251,14 +1273,171 @@
         window.location.href = targetHome;
       };
 
-      // ── Notification permission (Built-in Web Push) ───────
+      // ── Firebase Cloud Messaging (FCM) Web Push + Live Toast ───
+      window.__CBS_ACTIVE_FCM_TOKEN__ = '';
+      window.__CBS_FCM_CONFIG__ = {{ (fcm_web_config if (fcm_client_enabled and session.get('user_id') and not session.get('is_guest')) else {}) | tojson }};
+
+      function getPortalCsrfToken() {
+        const m = document.querySelector('meta[name="csrf-token"]');
+        return m ? (m.getAttribute('content') || '') : '';
+      }
+
+      function showCbsPushToast(title, body, rawLink) {
+        try {
+          let safeLink = '/notifications';
+          if (typeof rawLink === 'string' && rawLink.startsWith('/') && !rawLink.startsWith('//')) {
+            safeLink = rawLink;
+          }
+          const existing = document.getElementById('cbsLivePushToast');
+          if (existing) existing.remove();
+          const toast = document.createElement('a');
+          toast.id = 'cbsLivePushToast';
+          toast.href = safeLink;
+          toast.style.cssText = 'position:fixed;right:1rem;bottom:5.25rem;z-index:99997;max-width:340px;width:calc(100vw - 2rem);background:#0f172a;color:#fff;border:1px solid rgba(59,130,246,0.45);border-radius:14px;padding:0.85rem 1rem;box-shadow:0 18px 40px -12px rgba(15,23,42,0.5);display:flex;gap:0.75rem;align-items:flex-start;text-decoration:none;animation:fadeInLoader 0.2s ease;';
+          toast.innerHTML = `
+            <div style="width:36px;height:36px;border-radius:10px;background:rgba(37,99,235,0.25);color:#60a5fa;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:1.15rem;">
+              <i class="ph-fill ph-bell-ringing"></i>
+            </div>
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:0.83rem;font-weight:800;line-height:1.25;margin-bottom:0.2rem;color:#fff;"></div>
+              <div style="font-size:0.75rem;line-height:1.35;color:#cbd5e1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;"></div>
+            </div>
+          `;
+          toast.querySelectorAll('div > div')[0].textContent = title || 'CBS Placement Cell Alert';
+          toast.querySelectorAll('div > div')[1].textContent = body || 'Tap to view latest portal update.';
+          document.body.appendChild(toast);
+          setTimeout(() => { if (toast && toast.parentNode) toast.remove(); }, 7500);
+        } catch (_) {}
+      }
+
+      function loadScriptOnce(src) {
+        return new Promise((resolve, reject) => {
+          if (document.querySelector('script[src="' + src + '"]')) { resolve(); return; }
+          const s = document.createElement('script');
+          s.src = src;
+          s.async = true;
+          s.onload = () => resolve();
+          s.onerror = (err) => reject(err);
+          document.head.appendChild(s);
+        });
+      }
+
+      async function syncFcmDeviceToken() {
+        const cfg = window.__CBS_FCM_CONFIG__ || {};
+        if (!isPortalAuthenticated || !cfg.apiKey || !cfg.messagingSenderId || !cfg.appId || !cfg.projectId || !cfg.vapidKey) return false;
+        if (!('Notification' in window) || !('serviceWorker' in navigator)) return false;
+        if (Notification.permission !== 'granted') return false;
+
+        try {
+          await loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js');
+          await loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js');
+          if (!window.firebase) return false;
+
+          if (!firebase.apps.length) {
+            firebase.initializeApp({
+              apiKey: cfg.apiKey,
+              authDomain: cfg.authDomain || undefined,
+              projectId: cfg.projectId,
+              storageBucket: cfg.storageBucket || undefined,
+              messagingSenderId: cfg.messagingSenderId,
+              appId: cfg.appId
+            });
+          }
+
+          const messaging = firebase.messaging();
+          const swReg = await navigator.serviceWorker.ready;
+          const fcmToken = await messaging.getToken({
+            vapidKey: cfg.vapidKey,
+            serviceWorkerRegistration: swReg
+          });
+
+          if (fcmToken) {
+            window.__CBS_ACTIVE_FCM_TOKEN__ = fcmToken;
+            const currentUid = "{{ session.get('user_id', '') }}";
+            const cachedMeta = localStorage.getItem('cbs_fcm_synced_meta') || '';
+            const targetMeta = currentUid + '|' + fcmToken;
+            if (cachedMeta !== targetMeta) {
+              const resp = await fetch('/api/fcm/register-token', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'X-CSRFToken': getPortalCsrfToken()
+                },
+                body: JSON.stringify({ token: fcmToken })
+              });
+              if (resp.ok) {
+                localStorage.setItem('cbs_fcm_synced_meta', targetMeta);
+              }
+            }
+          }
+
+          if (!window.__CBS_FCM_ONMSG_BOUND__) {
+            window.__CBS_FCM_ONMSG_BOUND__ = true;
+            messaging.onMessage((payload) => {
+              const notif = (payload && payload.notification) || {};
+              const dataObj = (payload && payload.data) || {};
+              const title = notif.title || dataObj.title || 'CBS Placement Cell';
+              const body = notif.body || dataObj.body || '';
+              const link = dataObj.link || (payload.fcmOptions && payload.fcmOptions.link) || '/notifications';
+              showCbsPushToast(title, body, link);
+              if (typeof checkNewNotifications === 'function') checkNewNotifications();
+            });
+          }
+          return true;
+        } catch (err) {
+          console.warn('FCM sync notice:', err);
+          return false;
+        }
+      }
+
+      function showPushOptInPill() {
+        const cfg = window.__CBS_FCM_CONFIG__ || {};
+        if (!cfg.apiKey || !cfg.vapidKey || !('Notification' in window)) return;
+        if (Notification.permission !== 'default') return;
+        if (localStorage.getItem('cbs_push_prompt_dismissed')) return;
+        if (document.getElementById('cbsPushOptInPill')) return;
+
+        const pill = document.createElement('div');
+        pill.id = 'cbsPushOptInPill';
+        pill.style.cssText = 'position:fixed;right:1rem;bottom:5.25rem;z-index:9996;max-width:345px;width:calc(100vw - 2rem);background:var(--surface,#fff);color:var(--text-main,#0f172a);border:1px solid #bfdbfe;border-radius:14px;padding:0.75rem 0.9rem;box-shadow:0 16px 36px -12px rgba(30,58,138,0.28);display:flex;align-items:center;gap:0.7rem;';
+        pill.innerHTML = `
+          <div style="width:36px;height:36px;border-radius:10px;background:#eff6ff;color:#2563eb;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:1.15rem;">
+            <i class="ph-bold ph-bell-ringing"></i>
+          </div>
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:0.8rem;font-weight:800;line-height:1.25;">Enable Instant Drive Alerts</div>
+            <div style="font-size:0.72rem;color:var(--text-muted,#64748b);line-height:1.3;">Get mobile & desktop push alerts for drives, forms & shortlists.</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:0.35rem;flex-shrink:0;">
+            <button type="button" id="cbsBtnEnablePush" style="border:none;background:#2563eb;color:#fff;font-size:0.74rem;font-weight:700;padding:0.42rem 0.7rem;border-radius:9px;cursor:pointer;white-space:nowrap;">Enable</button>
+            <button type="button" id="cbsBtnDismissPush" aria-label="Dismiss" style="border:none;background:transparent;color:#94a3b8;font-size:1.15rem;cursor:pointer;line-height:1;padding:0.2rem;">&times;</button>
+          </div>
+        `;
+        document.body.appendChild(pill);
+
+        document.getElementById('cbsBtnEnablePush').addEventListener('click', async () => {
+          pill.remove();
+          await requestNotificationPermission();
+        });
+        document.getElementById('cbsBtnDismissPush').addEventListener('click', () => {
+          try { localStorage.setItem('cbs_push_prompt_dismissed', '1'); } catch (_) {}
+          pill.remove();
+        });
+      }
+
+      // ── Notification permission (Built-in + FCM Web Push) ───
       async function requestNotificationPermission() {
         if (!('Notification' in window)) return;
+        if (Notification.permission === 'granted') {
+          await syncFcmDeviceToken();
+          return;
+        }
         if (Notification.permission === 'default') {
           try {
             const permission = await Notification.requestPermission();
             if (permission === 'granted' && 'serviceWorker' in navigator) {
-              console.log('Push notification permission granted on device.');
+              await syncFcmDeviceToken();
             }
           } catch (e) {
             console.warn('Notification permission check note:', e);
@@ -1267,7 +1446,12 @@
       }
 
       document.addEventListener('DOMContentLoaded', () => {
-        if (isPortalAuthenticated && typeof requestNotificationPermission === 'function') {
+        if (!isPortalAuthenticated) return;
+        if ('Notification' in window && Notification.permission === 'granted') {
+          syncFcmDeviceToken();
+        } else if (window.__CBS_FCM_CONFIG__ && window.__CBS_FCM_CONFIG__.apiKey) {
+          setTimeout(showPushOptInPill, 1500);
+        } else if (typeof requestNotificationPermission === 'function') {
           requestNotificationPermission();
         }
       });

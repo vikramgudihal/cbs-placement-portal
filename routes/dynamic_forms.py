@@ -7,8 +7,11 @@ from utils.branch_helpers import (
     parse_target_branches,
     is_visible_to_branch,
     format_branch_audience_label,
+    student_branch_query,
     target_branch_item_query,
 )
+from utils.creator_audit import build_creator_fields, attach_creator_metadata
+from utils.fcm_service import send_fcm_by_audience
 from bson.objectid import ObjectId
 import datetime
 import csv
@@ -52,6 +55,86 @@ def _check_form_branch_access(db, form):
         return True, ctx
     allowed = is_visible_to_branch(form, ctx['assigned_branch'])
     return allowed, ctx
+
+
+def _dispatch_form_published_alerts(db, form_id, title, description, target_branches, audience_label, creator_name=''):
+    """Trigger 5: Notify branch-matched students + all Staff (in-app & FCM) when a Dynamic Form goes live."""
+    try:
+        parsed_targets = parse_target_branches(target_branches)
+        student_query = {'is_active': True}
+        if set(parsed_targets) != set(SUPPORTED_BRANCHES):
+            branch_filters = [student_branch_query(br) for br in parsed_targets]
+            branch_filters = [bf for bf in branch_filters if bf]
+            if len(branch_filters) == 1:
+                student_query.update(branch_filters[0])
+            elif len(branch_filters) > 1:
+                student_query['$or'] = branch_filters
+
+        students = list(db.students.find(student_query, {'user_id': 1, 'branch': 1}))
+        now = datetime.datetime.now()
+        snippet = (description or '').strip()
+        snippet = (snippet[:110] + '...') if len(snippet) > 110 else (snippet or 'Complete the required placement form on your portal.')
+
+        notes = []
+        seen_uids = set()
+        for st in students:
+            uid = st.get('user_id')
+            if not uid or str(uid) in seen_uids:
+                continue
+            seen_uids.add(str(uid))
+            notes.append({
+                'user_id': uid,
+                'title': f"📋 New Form ({audience_label}): {title}",
+                'message': snippet,
+                'link': '/student/forms',
+                'is_read': False,
+                'created_at': now,
+                'type': 'dynamic_form',
+                'meta': {'form_id': str(form_id)},
+            })
+
+        staff_docs = list(db.users.find(
+            {'role': 'admin', 'admin_level': {'$in': ['super_admin', 'admin', 'faculty']}, 'is_approved': {'$ne': False}},
+            {'_id': 1}
+        ))
+        by_text = f" • Posted by {creator_name}" if creator_name else ""
+        for su in staff_docs:
+            uid = su.get('_id')
+            if not uid or str(uid) in seen_uids:
+                continue
+            seen_uids.add(str(uid))
+            notes.append({
+                'user_id': uid,
+                'title': f"📋 Form Active ({audience_label}): {title}",
+                'message': f"Questionnaire released for {audience_label}{by_text}.",
+                'link': '/admin/forms',
+                'is_read': False,
+                'created_at': now,
+                'type': 'dynamic_form',
+                'meta': {'form_id': str(form_id)},
+            })
+
+        if notes:
+            db.notifications.insert_many(notes)
+
+        send_fcm_by_audience(
+            db=db,
+            title=f"📋 New Form ({audience_label}): {title}",
+            body=snippet,
+            link='/student/forms',
+            target_branches=parsed_targets,
+            notify_students=True,
+            notify_staff=True,
+            notif_type='dynamic_form',
+            tag=f"cbs-form-{form_id}",
+            is_testing=bool(current_app.config.get('TESTING')),
+            app_logger=current_app.logger,
+        )
+    except Exception as exc:
+        try:
+            current_app.logger.warning(f"Form alert dispatch error ({form_id}): {exc}")
+        except Exception:
+            pass
 
 
 def _resolve_student_branch(db):
@@ -131,6 +214,7 @@ def create_form():
             flash("Invalid form data structure", "error")
             return redirect(url_for('dynamic_forms.create_form'))
 
+        creator_meta = build_creator_fields(db, session.get('user_id'), session)
         form_data = {
             'title': title,
             'description': description,
@@ -139,18 +223,18 @@ def create_form():
             'target_branches': target_branches,
             'audience_label': audience_label,
             'branch_explicit': True,
-            'created_by': session.get('user_id'),
+            **creator_meta,
             'created_at': datetime.datetime.utcnow(),
             'is_active': is_active
         }
 
-        db.forms.insert_one(form_data)
+        ins_res = db.forms.insert_one(form_data)
 
         if is_active:
             announcement = {
                 'title': f"New Form ({audience_label}): {title}",
                 'content': f"A new questionnaire '{title}' ({audience_label}) has been released. Please complete it at your earliest convenience.\n{description[:120]}...",
-                'created_by': session.get('email') or session.get('user_id'),
+                **creator_meta,
                 'created_at': datetime.datetime.utcnow(),
                 'category': 'Placement',
                 'status': 'published',
@@ -159,6 +243,15 @@ def create_form():
                 'is_public': True
             }
             db.announcements.insert_one(announcement)
+            _dispatch_form_published_alerts(
+                db=db,
+                form_id=ins_res.inserted_id,
+                title=title,
+                description=description,
+                target_branches=target_branches,
+                audience_label=audience_label,
+                creator_name=creator_meta.get('created_by_name') or creator_meta.get('created_by_email') or '',
+            )
 
         state_word = f"published for {audience_label}" if is_active else f"saved as Draft ({audience_label})"
         flash(f"Form created and {state_word}!", "success")
@@ -177,6 +270,8 @@ def manage_forms():
     active_branch = branch_ctx['active_branch']
     form_filter = target_branch_item_query(active_branch)
     forms = list(db.forms.find(form_filter).sort('created_at', -1))
+    if session.get('admin_level') == 'super_admin':
+        attach_creator_metadata(db, forms)
     for f in forms:
         f['target_branches'] = parse_target_branches(f.get('target_branches'))
         f['audience_label'] = format_branch_audience_label(f['target_branches'])
@@ -197,6 +292,16 @@ def toggle_form(form_id):
             return redirect(url_for('dynamic_forms.manage_forms'))
         new_status = not form.get('is_active', True)
         db.forms.update_one({'_id': ObjectId(form_id)}, {'$set': {'is_active': new_status}})
+        if new_status:
+            t_branches = parse_target_branches(form.get('target_branches'))
+            _dispatch_form_published_alerts(
+                db=db,
+                form_id=form_id,
+                title=form.get('title', 'Placement Form'),
+                description=form.get('description', ''),
+                target_branches=t_branches,
+                audience_label=format_branch_audience_label(t_branches),
+            )
         flash(f"Form {'activated' if new_status else 'deactivated'} successfully", "success")
 
     return redirect(url_for('dynamic_forms.manage_forms'))

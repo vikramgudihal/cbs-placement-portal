@@ -128,57 +128,86 @@ self.addEventListener('fetch', (event) => {
 });
 
 
-// ── Web Push Event Listener (Receives notifications when app/tab is closed) ──
-self.addEventListener('push', (event) => {
-    let payload = {
-        title: 'CBS Placement Cell (3i-cell)',
-        body: 'New verified placement circular or opportunity released.',
-        icon: '/static/images/cbs_official_seal.png',
-        badge: '/static/images/logo-192.png',
-        url: '/'
-    };
+// ── Web Push / FCM Event Listener (Receives notifications when app/tab is closed) ──
+function sanitizeSwPath(rawUrl) {
+    try {
+        const s = String(rawUrl || '/').trim();
+        if (!s || s.startsWith('//') || s.startsWith('\\\\')) return '/';
+        if (s.startsWith('/')) return s;
+        const parsed = new URL(s, self.location.origin);
+        if (parsed.origin === self.location.origin) {
+            return parsed.pathname + parsed.search + parsed.hash;
+        }
+    } catch (_) {}
+    return '/';
+}
 
+self.addEventListener('push', (event) => {
+    let raw = {};
     if (event.data) {
         try {
-            payload = Object.assign(payload, event.data.json());
+            raw = event.data.json() || {};
         } catch (e) {
-            payload.body = event.data.text();
+            raw = { body: event.data.text() };
         }
     }
 
+    const notif = raw.notification || {};
+    const dataObj = raw.data || {};
+    const title = notif.title || raw.title || dataObj.title || 'CBS Placement Cell (3i-cell)';
+    const body = notif.body || raw.body || dataObj.body || 'New verified placement circular or opportunity released.';
+    const icon = notif.icon || raw.icon || '/static/images/cbs_official_seal.png';
+    const badge = notif.badge || raw.badge || '/static/images/logo-192.png';
+    const targetPath = sanitizeSwPath(
+        (raw.fcmOptions && raw.fcmOptions.link) ||
+        (notif.click_action) ||
+        dataObj.link ||
+        dataObj.url ||
+        raw.url ||
+        '/'
+    );
+    const pushTag = raw.tag || dataObj.tag || 'cbs-3icell-push';
+
     const options = {
-        body: payload.body,
-        icon: payload.icon || '/static/images/cbs_official_seal.png',
-        badge: payload.badge || '/static/images/logo-192.png',
+        body: body,
+        icon: icon,
+        badge: badge,
+        tag: pushTag,
+        renotify: true,
         vibrate: [100, 50, 100],
         data: {
-            url: payload.url || '/'
+            url: targetPath,
+            notif_type: dataObj.type || 'general'
         },
         actions: [
-            { action: 'explore', title: 'View Details' }
+            { action: 'explore', title: 'Open Portal' }
         ]
     };
 
     event.waitUntil(
-        self.registration.showNotification(payload.title, options)
+        self.registration.showNotification(title, options)
     );
 });
 
 // ── Notification Click Handler (Opens relevant destination on user click) ────
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const targetUrl = (event.notification.data && event.notification.data.url) ? event.notification.data.url : '/';
+    const targetUrl = sanitizeSwPath(
+        (event.notification.data && event.notification.data.url) ? event.notification.data.url : '/'
+    );
 
     event.waitUntil(
         clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
             for (const client of clientList) {
-                if (client.url && client.url.includes(self.location.origin) && 'focus' in client) {
-                    client.navigate(targetUrl);
+                if (client.url && client.url.startsWith(self.location.origin) && 'focus' in client) {
+                    if ('navigate' in client) {
+                        return client.navigate(targetUrl).then(() => client.focus()).catch(() => client.focus());
+                    }
                     return client.focus();
                 }
             }
             if (clients.openWindow) {
-                return clients.openWindow(targetUrl);
+                return clients.openWindow(self.location.origin + targetUrl);
             }
         })
     );

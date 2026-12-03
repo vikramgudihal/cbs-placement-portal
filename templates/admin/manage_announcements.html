@@ -236,18 +236,28 @@
   }
 
   .notice-title-text {
-    font-size: 1.2rem;
+    font-size: 1.15rem;
     font-weight: 800;
     color: var(--text-main);
     margin: 0 0 0.5rem 0;
     line-height: 1.3;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: 2.6em;
   }
 
   .notice-body-excerpt {
     font-size: 0.88rem;
     color: var(--text-muted);
-    line-height: 1.6;
-    margin-bottom: 1.25rem;
+    line-height: 1.55;
+    margin-bottom: 1.15rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: 4.65em;
   }
 
   .notice-chips-row {
@@ -281,9 +291,52 @@
     color: var(--text-muted);
     border-top: 1px solid var(--border);
     padding-top: 0.85rem;
-    margin-bottom: 1.25rem;
+    margin-bottom: 0.85rem;
     display: flex;
     justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .creator-audit-strip {
+    margin-bottom: 0.95rem;
+    padding: 0.5rem 0.7rem;
+    border-radius: 10px;
+    background: rgba(79, 70, 229, 0.06);
+    border: 1px solid rgba(79, 70, 229, 0.18);
+    display: flex;
+    flex-direction: column;
+    gap: 0.16rem;
+    min-width: 0;
+  }
+
+  .creator-audit-top {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--text-main);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .creator-audit-top i {
+    color: var(--th-indigo, #4f46e5);
+    flex-shrink: 0;
+    font-size: 0.85rem;
+  }
+
+  .creator-audit-email {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-left: 1.18rem;
   }
 
   .notice-actions-row {
@@ -562,6 +615,16 @@
           <span>Audience: <strong style="color: var(--th-indigo);">{{ ann.audience_label or ('Both (MBA & MCA)' if ann.target_all_students else 'Targeted Batch') }}</strong></span>
           <span>Posted: <strong>{{ ann.created_at.strftime('%d %b %H:%M') if ann.created_at else 'Recent' }}</strong></span>
         </div>
+
+        {% if session.get('admin_level') == 'super_admin' %}
+        <div class="creator-audit-strip" title="Posted by {{ ann.creator_name or 'Placement Staff' }} ({{ ann.creator_email or 'N/A' }})">
+          <div class="creator-audit-top">
+            <i class="ph-bold ph-user-circle-check"></i>
+            <span>Posted by: {{ ann.creator_name or 'Placement Staff' }} ({{ ann.creator_role_label or 'Staff' }})</span>
+          </div>
+          <div class="creator-audit-email">{{ ann.creator_email or 'Email not recorded' }}</div>
+        </div>
+        {% endif %}
       </div>
 
       <!-- Action Buttons -->

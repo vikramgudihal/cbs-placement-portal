@@ -12,6 +12,8 @@ ENV/
 .env
 .env.local
 .venv
+firebase-service-account*.json
+*firebase-adminsdk*.json
 
 # Database & Storage
 mongodb_data/

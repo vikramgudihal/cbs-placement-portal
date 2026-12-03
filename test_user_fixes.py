@@ -2038,5 +2038,303 @@ class TestUserFixes(unittest.TestCase):
             app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
             app_mod.limiter.enabled = prev_limiter
 
+    def test_fcm_push_security_department_triggers_and_creator_audit(self):
+        """Verify FCM token security, MBA/MCA isolation + staff visibility, Super Admin broadcast & creator attribution UI."""
+        import datetime
+        import json
+        import app as app_mod
+        from unittest.mock import patch, MagicMock
+        from utils.fcm_service import send_fcm_to_users, send_fcm_by_audience, sanitize_internal_link
+
+        prev_testing = app_mod.app.config.get('TESTING')
+        prev_csrf = app_mod.app.config.get('WTF_CSRF_ENABLED')
+        prev_limiter = app_mod.limiter.enabled
+
+        app_mod.app.config['TESTING'] = True
+        app_mod.app.config['WTF_CSRF_ENABLED'] = False
+        app_mod.limiter.enabled = False
+
+        test_tag = f"test_fcm_{int(datetime.datetime.now().timestamp())}"
+        created_user_ids = []
+        created_job_ids = []
+        created_ann_ids = []
+        created_form_ids = []
+        created_tokens = []
+
+        try:
+            db = app_mod.db
+            # 1. Seed isolated users: MBA Student, MCA Student, Unapproved Student, Faculty (MCA), Super Admin
+            sa_uid = db.users.insert_one({
+                'email': f'{test_tag}_sa@cbs.edu',
+                'password': app_mod.hash_password('TestPass#123'),
+                'role': 'admin',
+                'admin_level': 'super_admin',
+                'is_approved': True,
+                'full_name': 'SA Audit Tester'
+            }).inserted_id
+            fac_uid = db.users.insert_one({
+                'email': f'{test_tag}_fac@cbs.edu',
+                'password': app_mod.hash_password('TestPass#123'),
+                'role': 'admin',
+                'admin_level': 'faculty',
+                'assigned_branch': 'MCA',
+                'is_approved': True,
+                'full_name': 'Prof. MCA Auditor'
+            }).inserted_id
+            mba_uid = db.users.insert_one({
+                'email': f'{test_tag}_mba@cbs.edu',
+                'password': app_mod.hash_password('TestPass#123'),
+                'role': 'student',
+                'branch': 'MBA',
+                'is_approved': True,
+                'is_active': True,
+                'profile_completed': True,
+                'full_name': 'MBA Push Student'
+            }).inserted_id
+            mca_uid = db.users.insert_one({
+                'email': f'{test_tag}_mca@cbs.edu',
+                'password': app_mod.hash_password('TestPass#123'),
+                'role': 'student',
+                'branch': 'MCA',
+                'is_approved': True,
+                'is_active': True,
+                'profile_completed': True,
+                'full_name': 'MCA Push Student'
+            }).inserted_id
+            unapp_uid = db.users.insert_one({
+                'email': f'{test_tag}_pending@cbs.edu',
+                'password': app_mod.hash_password('TestPass#123'),
+                'role': 'student',
+                'branch': 'MCA',
+                'is_approved': False,
+                'full_name': 'Pending Push Student'
+            }).inserted_id
+            created_user_ids.extend([sa_uid, fac_uid, mba_uid, mca_uid, unapp_uid])
+
+            db.students.insert_many([
+                {'user_id': mba_uid, 'student_id': f'{test_tag}MBA1', 'name': 'MBA Push Student', 'branch': 'MBA', 'is_active': True, 'cgpa': 8.2},
+                {'user_id': mca_uid, 'student_id': f'{test_tag}MCA1', 'name': 'MCA Push Student', 'branch': 'MCA', 'is_active': True, 'cgpa': 8.5},
+                {'user_id': unapp_uid, 'student_id': f'{test_tag}PEN1', 'name': 'Pending Push Student', 'branch': 'MCA', 'is_active': False},
+            ])
+
+            # 2. Verify link sanitizer blocks external/open-redirect URLs
+            self.assertEqual(sanitize_internal_link('https://evil.com/steal'), '/notifications')
+            self.assertEqual(sanitize_internal_link('//evil.com'), '/notifications')
+            self.assertEqual(sanitize_internal_link('/student/jobs?tab=live'), '/student/jobs?tab=live')
+
+            # 3. Security checks on /api/fcm/register-token
+            anon = app_mod.app.test_client()
+            res_anon = anon.post('/api/fcm/register-token', json={'token': 'fcm_token_' + 'A' * 60})
+            self.assertIn(res_anon.status_code, (302, 401))
+
+            guest_c = app_mod.app.test_client()
+            with guest_c.session_transaction() as sess:
+                sess['user_id'] = str(mba_uid)
+                sess['role'] = 'student'
+                sess['is_guest'] = True
+            self.assertEqual(guest_c.post('/api/fcm/register-token', json={'token': 'fcm_token_' + 'A' * 60}).status_code, 403)
+
+            pending_c = app_mod.app.test_client()
+            with pending_c.session_transaction() as sess:
+                sess['user_id'] = str(unapp_uid)
+                sess['role'] = 'student'
+            self.assertIn(pending_c.post('/api/fcm/register-token', json={'token': 'fcm_token_' + 'A' * 60}).status_code, (302, 403))
+
+            # Authenticated MBA student tries to spoof role='admin' and branch='MCA' -> server locks scope to student+MBA
+            mba_c = app_mod.app.test_client()
+            with mba_c.session_transaction() as sess:
+                sess['user_id'] = str(mba_uid)
+                sess['role'] = 'student'
+                sess['email'] = f'{test_tag}_mba@cbs.edu'
+
+            self.assertEqual(mba_c.post('/api/fcm/register-token', json={'token': 'short'}).status_code, 400)
+            self.assertEqual(mba_c.post('/api/fcm/register-token', json={'token': '<script>' + 'x' * 50 + '</script>'}).status_code, 400)
+
+            mba_tok = f"tok_{test_tag}_mba:" + ("M" * 60)
+            mca_tok = f"tok_{test_tag}_mca:" + ("C" * 60)
+            fac_tok = f"tok_{test_tag}_fac:" + ("F" * 60)
+            created_tokens.extend([mba_tok, mca_tok, fac_tok])
+
+            reg_mba = mba_c.post('/api/fcm/register-token', json={'token': mba_tok, 'role': 'admin', 'branch': 'MCA'})
+            self.assertEqual(reg_mba.status_code, 200)
+            self.assertEqual(reg_mba.get_json()['scope']['role'], 'student')
+            self.assertEqual(reg_mba.get_json()['scope']['branch'], 'MBA')
+
+            # Register MCA student & Faculty tokens
+            mca_c = app_mod.app.test_client()
+            with mca_c.session_transaction() as sess:
+                sess['user_id'] = str(mca_uid)
+                sess['role'] = 'student'
+            self.assertEqual(mca_c.post('/api/fcm/register-token', json={'token': mca_tok}).status_code, 200)
+
+            fac_c = app_mod.app.test_client()
+            with fac_c.session_transaction() as sess:
+                sess['user_id'] = str(fac_uid)
+                sess['role'] = 'admin'
+                sess['admin_level'] = 'faculty'
+                sess['assigned_branch'] = 'MCA'
+                sess['email'] = f'{test_tag}_fac@cbs.edu'
+                sess['full_name'] = 'Prof. MCA Auditor'
+            self.assertEqual(fac_c.post('/api/fcm/register-token', json={'token': fac_tok}).status_code, 200)
+
+            # 4. Verify MBA vs MCA vs Staff query isolation via send_fcm_by_audience -> dispatch_fcm_tokens
+            captured = []
+            def _fake_dispatch(db_arg, tokens, **kwargs):
+                captured.append(set(tokens))
+                return {'configured': True, 'targeted_tokens': len(tokens), 'sent': 0, 'failed': 0, 'pruned': 0}
+
+            with patch('utils.fcm_service.dispatch_fcm_tokens', side_effect=_fake_dispatch):
+                send_fcm_by_audience(db, 'MBA Drive', 'Only MBA + Staff', target_branches=['MBA'], notify_students=True, notify_staff=True)
+                self.assertIn(mba_tok, captured[-1])
+                self.assertIn(fac_tok, captured[-1])
+                self.assertNotIn(mca_tok, captured[-1])
+
+                send_fcm_by_audience(db, 'MCA Drive', 'Only MCA + Staff', target_branches=['MCA'], notify_students=True, notify_staff=True)
+                self.assertIn(mca_tok, captured[-1])
+                self.assertIn(fac_tok, captured[-1])
+                self.assertNotIn(mba_tok, captured[-1])
+
+            # 5. Verify dead token pruning on 404 UNREGISTERED FCM response
+            mock_resp = MagicMock()
+            mock_resp.status_code = 404
+            mock_resp.text = '{"error":{"details":[{"errorCode":"UNREGISTERED"}]}}'
+            mock_sess = MagicMock()
+            mock_sess.post.return_value = mock_resp
+            mock_sess_ctx = MagicMock()
+            mock_sess_ctx.__enter__.return_value = mock_sess
+
+            with patch('utils.fcm_service.is_fcm_server_configured', return_value=True), \
+                 patch('utils.fcm_service._get_fcm_auth_header', return_value=('mock-oauth-bearer', 'demo-proj')), \
+                 patch('utils.fcm_service.requests.Session', return_value=mock_sess_ctx):
+                prune_res = send_fcm_to_users(db, [mba_uid], 'Test', 'Body', is_testing=False)
+                self.assertEqual(prune_res['pruned'], 1)
+                self.assertIsNone(db.fcm_tokens.find_one({'token': mba_tok}))
+
+            # 6. Verify /logout automatically deletes stored session FCM token
+            logout_res = mca_c.get('/logout')
+            self.assertEqual(logout_res.status_code, 302)
+            self.assertIsNone(db.fcm_tokens.find_one({'token': mca_tok}))
+
+            # 7. Trigger 6: Super Admin Broadcast Authorization & Department Targeting
+            self.assertEqual(mba_c.post('/admin/notifications/broadcast', data={'title': 'Hack', 'message': 'X'}).status_code, 302)
+            self.assertEqual(fac_c.post('/admin/notifications/broadcast', data={'title': 'Hack', 'message': 'X'}, headers={'X-Requested-With': 'XMLHttpRequest'}).status_code, 403)
+
+            sa_c = app_mod.app.test_client()
+            with sa_c.session_transaction() as sess:
+                sess['user_id'] = str(sa_uid)
+                sess['role'] = 'admin'
+                sess['admin_level'] = 'super_admin'
+                sess['email'] = f'{test_tag}_sa@cbs.edu'
+                sess['full_name'] = 'SA Audit Tester'
+
+            b_res = sa_c.post('/admin/notifications/broadcast', json={
+                'title': f'{test_tag} MCA Talk',
+                'message': 'Pre-placement talk at Seminar Hall',
+                'audience': 'mca',
+                'link': 'https://evil.com/open-redirect',
+            })
+            self.assertEqual(b_res.status_code, 200)
+            b_json = b_res.get_json()
+            self.assertTrue(b_json['success'])
+            mca_b_notif = db.notifications.find_one({'user_id': mca_uid, 'type': 'super_admin_broadcast'})
+            mba_b_notif = db.notifications.find_one({'user_id': mba_uid, 'type': 'super_admin_broadcast'})
+            self.assertIsNotNone(mca_b_notif)
+            self.assertEqual(mca_b_notif['link'], '/notifications')
+            self.assertIsNone(mba_b_notif)
+
+            # 8. Faculty creates Drive (Trigger 1), Notice (Trigger 3), and Form (Trigger 5) -> Creator Audit + Trigger 5 Isolation
+            job_res = fac_c.post('/admin/jobs/add', data={
+                'company': f'{test_tag} Corp',
+                'role': 'MCA Backend Dev',
+                'description': 'Test placement drive description with sufficient length.',
+                'package': '10 LPA',
+                'location': 'Hubballi',
+                'target_branches': 'MCA',
+                'action': 'publish',
+            })
+            self.assertEqual(job_res.status_code, 302)
+            job_doc = db.jobs.find_one({'company_name': f'{test_tag} Corp'})
+            self.assertIsNotNone(job_doc)
+            created_job_ids.append(job_doc['_id'])
+            self.assertEqual(job_doc.get('created_by_email'), f'{test_tag}_fac@cbs.edu')
+            self.assertEqual(job_doc.get('created_by_name'), 'Prof. MCA Auditor')
+
+            ann_res = fac_c.post('/admin/announcements/add', data={
+                'title': f'{test_tag} Notice',
+                'content': 'MCA coding assessment tomorrow morning.',
+                'category': 'Placement',
+                'priority': 'high',
+                'target_branches': 'MCA',
+                'action': 'publish',
+            })
+            self.assertEqual(ann_res.status_code, 302)
+            ann_doc = db.announcements.find_one({'title': f'{test_tag} Notice'})
+            self.assertIsNotNone(ann_doc)
+            created_ann_ids.append(ann_doc['_id'])
+            self.assertEqual(ann_doc.get('created_by_email'), f'{test_tag}_fac@cbs.edu')
+
+            form_res = fac_c.post('/admin/forms/create', data={
+                'title': f'{test_tag} MCA Survey',
+                'description': 'Share project repo link',
+                'fields_json': json.dumps([{'label': 'GitHub URL', 'type': 'text', 'required': True}]),
+                'target_branches': 'MCA',
+                'is_active': 'on',
+            })
+            self.assertEqual(form_res.status_code, 302)
+            form_doc = db.forms.find_one({'title': f'{test_tag} MCA Survey'})
+            self.assertIsNotNone(form_doc)
+            created_form_ids.append(form_doc['_id'])
+            self.assertEqual(form_doc.get('created_by_name'), 'Prof. MCA Auditor')
+            self.assertEqual(form_doc.get('created_by_email'), f'{test_tag}_fac@cbs.edu')
+
+            # Trigger 5 verification: MCA student & Super Admin received dynamic_form alert; MBA student did NOT
+            self.assertIsNotNone(db.notifications.find_one({'user_id': mca_uid, 'type': 'dynamic_form'}))
+            self.assertIsNotNone(db.notifications.find_one({'user_id': sa_uid, 'type': 'dynamic_form'}))
+            self.assertIsNone(db.notifications.find_one({'user_id': mba_uid, 'type': 'dynamic_form'}))
+
+            # 9. Creator Attribution UI visible ONLY to Super Admin on Jobs, Announcements & Forms
+            for route in ('/admin/jobs/manage', '/admin/announcements/manage', '/admin/forms'):
+                sa_page = sa_c.get(route)
+                self.assertEqual(sa_page.status_code, 200)
+                self.assertIn(b'Prof. MCA Auditor', sa_page.data)
+                self.assertIn(f'{test_tag}_fac@cbs.edu'.encode(), sa_page.data)
+
+                fac_page = fac_c.get(route)
+                self.assertEqual(fac_page.status_code, 200)
+                self.assertNotIn(b'Posted by: Prof. MCA Auditor', fac_page.data)
+
+            # Super Admin dashboard has Broadcast Modal & Button; Faculty dashboard does not
+            sa_dash = sa_c.get('/admin/dashboard')
+            self.assertEqual(sa_dash.status_code, 200)
+            self.assertIn(b'id="superBroadcastModal"', sa_dash.data)
+            self.assertIn(b'Share / Broadcast Alert', sa_dash.data)
+
+            fac_dash = fac_c.get('/admin/dashboard')
+            self.assertEqual(fac_dash.status_code, 200)
+            self.assertNotIn(b'id="superBroadcastModal"', fac_dash.data)
+
+            print("[PASS] FCM security, MBA/MCA push isolation, Super Admin broadcast & Creator Audit UI verified.")
+        finally:
+            db = app_mod.db
+            if created_tokens:
+                db.fcm_tokens.delete_many({'token': {'$in': created_tokens}})
+            if created_job_ids:
+                db.jobs.delete_many({'_id': {'$in': created_job_ids}})
+            if created_ann_ids:
+                db.announcements.delete_many({'_id': {'$in': created_ann_ids}})
+            if created_form_ids:
+                db.forms.delete_many({'_id': {'$in': created_form_ids}})
+            if created_user_ids:
+                db.notifications.delete_many({'$or': [
+                    {'user_id': {'$in': created_user_ids}},
+                    {'title': {'$regex': test_tag}},
+                ]})
+                db.announcements.delete_many({'title': {'$regex': test_tag}})
+                db.students.delete_many({'user_id': {'$in': created_user_ids}})
+                db.users.delete_many({'_id': {'$in': created_user_ids}})
+            app_mod.app.config['TESTING'] = prev_testing
+            app_mod.app.config['WTF_CSRF_ENABLED'] = prev_csrf
+            app_mod.limiter.enabled = prev_limiter
+
 if __name__ == '__main__':
     unittest.main()
