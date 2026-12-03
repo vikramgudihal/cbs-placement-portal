@@ -7,11 +7,15 @@
 html, body {
   max-width: 100vw !important;
   overflow-x: hidden !important;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 .app-shell,
 .app-main,
 .app-content,
+.auth-wrapper,
+.auth-page-container,
 main {
   max-width: 100% !important;
   min-width: 0 !important;
@@ -20,6 +24,11 @@ main {
 
 /* Prevent CSS Grid & Flex children from bursting beyond 100% viewport */
 .app-content > *,
+.landing-fluid-wrapper > *,
+.landing-inner-container > *,
+.fluid-hero > *,
+.hero-content > *,
+.hero-showcase-stage > *,
 .candidate-hub-grid > *,
 .profile-studio-grid > *,
 .details-grid > *,

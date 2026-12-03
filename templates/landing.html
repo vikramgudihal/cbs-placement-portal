@@ -54,7 +54,7 @@
      ============================================================ */
   .fluid-hero {
     display: grid;
-    grid-template-columns: 1.15fr 0.85fr;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
     gap: 3.5rem;
     align-items: center;
     padding: 3rem 0 2.5rem 0;
@@ -64,6 +64,8 @@
   .hero-content {
     position: relative;
     z-index: 1;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .pulse-indicator {
@@ -1265,7 +1267,7 @@
      ============================================================ */
   @media (max-width: 1024px) {
     .fluid-hero {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 2.5rem;
       padding-top: 2rem;
       text-align: left !important;
@@ -1315,7 +1317,7 @@
 
   @media (max-width: 768px) {
     .fluid-hero {
-      grid-template-columns: 1fr !important;
+      grid-template-columns: minmax(0, 1fr) !important;
       gap: 1.75rem !important;
       padding: 1.25rem 0 1.5rem 0 !important;
       text-align: left !important;
@@ -1423,9 +1425,9 @@
             alt="Chetan Business School Official Logo"
             style="width: 42px; height: 42px; border-radius: 50%; object-fit: contain; background: #ffffff; flex-shrink: 0;"
           />
-          <div style="line-height: 1.2; text-align: left;">
+          <div style="line-height: 1.2; text-align: left; min-width: 0; flex: 1;">
             <div style="font-size: 0.82rem; font-weight: 800; color: #0f172a; letter-spacing: 0.01em;">Chetan Business School</div>
-            <div style="font-size: 0.7rem; font-weight: 700; color: #1d4ed8;">Sculpting Global Leaders &bull; Official 3i-cell Portal</div>
+            <div style="font-size: 0.7rem; font-weight: 700; color: #1d4ed8; overflow-wrap: break-word;">Sculpting Global Leaders &bull; Official 3i-cell Portal</div>
           </div>
         </div>
         <h1 class="hero-headline">
@@ -1968,10 +1970,30 @@
 
 <style id="landingResponsiveEnhancements">
   .landing-inner-container {
+    width: 100%;
     max-width: 1360px;
+    min-width: 0;
     margin: 0 auto;
     padding: 0 1.5rem;
     box-sizing: border-box;
+    overflow-x: clip;
+  }
+
+  .landing-inner-container > *,
+  .fluid-hero > *,
+  .hero-content,
+  .hero-content > *,
+  .hero-showcase-stage {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .marquee-section {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
   }
 
   .landing-section-band {
@@ -2049,15 +2071,27 @@
     }
 
     .fluid-hero {
+      grid-template-columns: minmax(0, 1fr) !important;
+      width: 100% !important;
+      max-width: 100% !important;
       padding: 1rem 0 2rem !important;
       gap: 1.5rem !important;
     }
 
+    .hero-content {
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+    }
+
     .hero-cbs-badge {
-      width: 100%;
+      display: flex !important;
+      width: 100% !important;
+      max-width: 100% !important;
       padding: 0.45rem 0.75rem !important;
       gap: 0.6rem !important;
       border-radius: 18px !important;
+      overflow: hidden;
     }
 
     .hero-cbs-badge img {
@@ -2067,9 +2101,17 @@
     }
 
     .hero-headline {
-      font-size: clamp(1.72rem, 7.2vw, 2.2rem) !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      font-size: clamp(1.7rem, 7vw, 2.2rem) !important;
       line-height: 1.14 !important;
       margin-bottom: 0.85rem !important;
+      overflow-wrap: break-word;
+      word-break: normal;
+    }
+
+    .hero-headline .text-fluid-gradient {
+      display: inline !important;
     }
 
     .hero-headline-br {
@@ -2077,16 +2119,20 @@
     }
 
     .hero-subtitle {
+      width: 100% !important;
+      max-width: 100% !important;
       margin-left: 0 !important;
       text-align: left !important;
       font-size: 0.95rem !important;
       line-height: 1.58 !important;
       margin-bottom: 1.35rem !important;
+      overflow-wrap: break-word;
     }
 
     .hero-actions-cluster {
       flex-direction: column !important;
       width: 100% !important;
+      max-width: 100% !important;
       gap: 0.65rem !important;
       margin-bottom: 1.5rem !important;
     }
@@ -2094,11 +2140,13 @@
     .btn-fluid-primary,
     .btn-fluid-secondary {
       width: 100% !important;
+      max-width: 100% !important;
       justify-content: center !important;
-      padding: 0.85rem 1rem !important;
-      font-size: 0.9rem !important;
+      text-align: center !important;
+      padding: 0.82rem 0.9rem !important;
+      font-size: 0.88rem !important;
       min-height: 46px !important;
-      white-space: nowrap !important;
+      white-space: normal !important;
       box-sizing: border-box !important;
     }
 
@@ -2323,7 +2371,7 @@
 
     /* Role Portal Cards */
     .portals-fluid-matrix {
-      grid-template-columns: 1fr !important;
+      grid-template-columns: minmax(0, 1fr) !important;
       gap: 1rem !important;
     }
 
@@ -2331,6 +2379,8 @@
       padding: 1.3rem 1.1rem !important;
       border-radius: 20px !important;
       gap: 1.1rem !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
     }
 
     .portal-card-title {
@@ -2345,7 +2395,9 @@
     .portal-action-link {
       padding: 0.8rem 0.95rem !important;
       font-size: 0.86rem !important;
-      white-space: nowrap !important;
+      white-space: normal !important;
+      text-align: center !important;
+      max-width: 100% !important;
       justify-content: center !important;
       gap: 0.5rem !important;
     }
@@ -2355,6 +2407,7 @@
       padding: 1.9rem 1.1rem !important;
       border-radius: 22px !important;
       margin: 2.25rem 0 1.25rem !important;
+      max-width: 100% !important;
     }
 
     .cta-banner-title {
@@ -2377,9 +2430,10 @@
     .cta-button-row .btn-fluid-primary,
     .cta-button-row .btn-fluid-secondary {
       width: 100% !important;
-      max-width: 340px !important;
+      max-width: 100% !important;
       margin: 0 auto !important;
-      white-space: nowrap !important;
+      white-space: normal !important;
+      text-align: center !important;
     }
   }
 
