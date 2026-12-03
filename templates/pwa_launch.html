@@ -3,9 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b1538" />
+    <meta name="theme-color" content="#0f172a" />
     <title>CBS 3i-cell · Opening Portal</title>
     <link rel="icon" type="image/png" href="/static/images/cbs_official_seal.png?v=20261202" />
+    <link rel="preload" as="image" href="/static/images/campus.jpeg?v=20261126" />
     <style>
       * {
         box-sizing: border-box;
@@ -19,7 +20,7 @@
         width: 100%;
         overflow: hidden;
         font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-        background: #0b1538;
+        background: #0f172a;
         color: #ffffff;
         -webkit-font-smoothing: antialiased;
       }
@@ -33,10 +34,45 @@
         align-items: center;
         justify-content: center;
         padding: 2rem 1.5rem;
-        background: radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.16) 0%, transparent 45%),
-          radial-gradient(circle at 80% 80%, rgba(99, 102, 241, 0.24) 0%, transparent 50%),
-          linear-gradient(155deg, #09112c 0%, #172554 48%, #1e3a8a 100%);
+        background: linear-gradient(145deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%);
         text-align: center;
+        overflow: hidden;
+      }
+
+      .launch-campus-bg-layer {
+        position: absolute;
+        inset: 0;
+        opacity: 0.26;
+        background-image: url('/static/images/campus.jpeg?v=20261126');
+        background-size: cover;
+        background-position: center 22%;
+        filter: saturate(1.15);
+        pointer-events: none;
+        z-index: 0;
+      }
+
+      .launch-showcase-glow {
+        position: absolute;
+        top: -30%;
+        left: -30%;
+        width: 160%;
+        height: 160%;
+        background: radial-gradient(circle at 30% 30%, rgba(99, 102, 241, 0.35) 0%, transparent 60%);
+        pointer-events: none;
+        z-index: 1;
+      }
+
+      .launch-crest-stage,
+      .launch-brand-title,
+      .launch-brand-sub,
+      .launch-loader-card,
+      .launch-retry-box {
+        position: relative;
+        z-index: 2;
+      }
+
+      .launch-footer {
+        z-index: 2;
       }
 
       .launch-crest-stage {
@@ -228,6 +264,8 @@
   </head>
   <body>
     <main class="pwa-launch-shell">
+      <div class="launch-campus-bg-layer" aria-hidden="true"></div>
+      <div class="launch-showcase-glow" aria-hidden="true"></div>
       <div class="launch-crest-stage">
         <div class="launch-orbit-outer"></div>
         <div class="launch-pulse-ring"></div>

@@ -295,6 +295,8 @@
     padding: 1.25rem;
     box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.08);
     position: relative;
+    overflow: hidden;
+    max-width: 100%;
     transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
@@ -518,11 +520,15 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 0.7rem;
     padding: 0.75rem 0.95rem;
     background: #f8fafc;
     border: 1px solid var(--border, #e2e8f0);
     border-radius: 12px;
     margin-bottom: 0.5rem;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
     transition: all 0.2s ease;
   }
 
@@ -570,21 +576,24 @@
   }
 
   .drive-info {
-    margin-left: 0.75rem;
-    flex-grow: 1;
+    flex: 1 1 0%;
+    min-width: 0;
+    overflow: hidden;
   }
 
   .drive-company-name {
     font-weight: 750;
     font-size: 0.85rem;
     color: var(--text-main, #0f172a);
-    line-height: 1.2;
+    line-height: 1.25;
+    overflow-wrap: break-word;
   }
 
   .drive-role-name {
     font-size: 0.72rem;
     color: var(--text-muted, #475569);
     margin-top: 0.1rem;
+    overflow-wrap: break-word;
   }
 
   .drive-package-badge {
@@ -595,6 +604,10 @@
     padding: 0.3rem 0.65rem;
     border-radius: 9999px;
     white-space: nowrap;
+    max-width: 44%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 0;
     border: 1px solid rgba(30, 64, 175, 0.18);
   }
 
@@ -2250,8 +2263,13 @@
     }
 
     .drive-package-badge {
-      font-size: 0.73rem !important;
-      padding: 0.26rem 0.58rem !important;
+      font-size: 0.72rem !important;
+      padding: 0.26rem 0.55rem !important;
+      max-width: 118px !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      white-space: nowrap !important;
+      flex-shrink: 0 !important;
     }
 
     .showcase-terminal-footer {

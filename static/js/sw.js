@@ -11,6 +11,7 @@ const PRECACHE_ASSETS = [
     '/static/js/main.js',
     '/static/js/offline-notifications.js',
     '/static/images/cbs_official_seal.png',
+    '/static/images/campus.jpeg?v=20261126',
     '/static/images/logo_crest.png',
     '/static/images/logo1.png',
     '/static/images/logo-192.png',

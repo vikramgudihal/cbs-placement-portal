@@ -219,14 +219,20 @@
     flex: 1 1 auto;
   }
 
-  .company-identity-flex > div {
+  .company-identity-flex > div:not(.company-logo-disc) {
     min-width: 0;
-    flex: 1 1 auto;
+    flex: 1 1 0%;
   }
 
+  .company-identity-flex .company-logo-disc,
   .company-logo-disc {
-    width: 44px;
-    height: 44px;
+    width: 44px !important;
+    min-width: 44px !important;
+    max-width: 44px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    max-height: 44px !important;
+    aspect-ratio: 1 / 1;
     border-radius: 13px;
     color: #ffffff;
     font-size: 1.15rem;
@@ -235,7 +241,7 @@
     align-items: center;
     justify-content: center;
     box-shadow: 0 6px 16px -2px rgba(0, 0, 0, 0.15);
-    flex-shrink: 0;
+    flex: 0 0 44px !important;
   }
 
   .drive-company-heading {
