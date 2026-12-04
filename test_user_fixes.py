@@ -2206,9 +2206,19 @@ class TestUserFixes(unittest.TestCase):
             with patch('utils.fcm_service.is_fcm_server_configured', return_value=True), \
                  patch('utils.fcm_service._get_fcm_auth_header', return_value=('mock-oauth-bearer', 'demo-proj')), \
                  patch('utils.fcm_service.requests.Session', return_value=mock_sess_ctx):
-                prune_res = send_fcm_to_users(db, [mba_uid], 'Test', 'Body', is_testing=False)
+                prune_res = send_fcm_to_users(db, [mba_uid], 'Test', 'Body', link='/student/jobs', is_testing=False)
                 self.assertEqual(prune_res['pruned'], 1)
                 self.assertIsNone(db.fcm_tokens.find_one({'token': mba_tok}))
+                sent_payload = mock_sess.post.call_args.kwargs['json']
+                self.assertNotIn('fcm_options', sent_payload['message']['webpush'])
+                self.assertEqual(sent_payload['message']['data']['url'], '/student/jobs')
+
+            # 5b. Verify root /sw.js scope header & self-test/status endpoints
+            sw_res = anon.get('/sw.js')
+            self.assertEqual(sw_res.status_code, 200)
+            self.assertEqual(sw_res.headers.get('Service-Worker-Allowed'), '/')
+            self.assertEqual(guest_c.post('/api/fcm/test-self').status_code, 403)
+            self.assertEqual(mba_c.get('/api/fcm/status').status_code, 200)
 
             # 6. Verify /logout automatically deletes stored session FCM token
             logout_res = mca_c.get('/logout')

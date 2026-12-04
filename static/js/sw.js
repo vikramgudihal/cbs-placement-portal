@@ -51,6 +51,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+    if (event.request.method !== 'GET') return;
     const reqUrl = new URL(event.request.url);
     if (
         !event.request.url.startsWith(self.location.origin) &&
@@ -61,7 +62,7 @@ self.addEventListener('fetch', (event) => {
     }
 
     // 1. Instant <20ms Cache-First + background refresh for PWA launch shell
-    if (event.request.method === 'GET' && reqUrl.pathname === '/pwa-launch') {
+    if (reqUrl.pathname === '/pwa-launch') {
         event.respondWith(
             caches.open(CACHE_NAME).then((cache) =>
                 cache.match('/pwa-launch').then((cached) => {
@@ -80,9 +81,12 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 2. Keep SW & Web Manifest always fresh
-    if (reqUrl.pathname === '/static/js/sw.js' || reqUrl.pathname === '/static/manifest.json') {
+    // 2. Keep SW & Web Manifest always fresh + never intercept API calls
+    if (reqUrl.pathname === '/sw.js' || reqUrl.pathname === '/static/js/sw.js' || reqUrl.pathname === '/static/manifest.json') {
         event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
+        return;
+    }
+    if (reqUrl.pathname.startsWith('/api/')) {
         return;
     }
 
@@ -121,10 +125,6 @@ self.addEventListener('fetch', (event) => {
         );
         return;
     }
-
-    event.respondWith(
-        caches.match(event.request).then((response) => response || fetch(event.request))
-    );
 });
 
 

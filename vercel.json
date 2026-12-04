@@ -13,10 +13,19 @@
     ],
     "routes": [
         {
+            "src": "/sw\\.js",
+            "dest": "/static/js/sw.js",
+            "headers": {
+                "Cache-Control": "no-cache, max-age=0, must-revalidate",
+                "Service-Worker-Allowed": "/"
+            }
+        },
+        {
             "src": "/static/js/sw\\.js",
             "dest": "/static/js/sw.js",
             "headers": {
-                "Cache-Control": "no-cache, max-age=0, must-revalidate"
+                "Cache-Control": "no-cache, max-age=0, must-revalidate",
+                "Service-Worker-Allowed": "/"
             }
         },
         {

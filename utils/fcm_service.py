@@ -253,8 +253,50 @@ def unregister_fcm_token(db, user_id, token=None):
     return res.deleted_count
 
 
+def _resolve_https_fcm_link(relative_path):
+    """Build an HTTPS URL for FCM webpush.fcm_options.link, or None if no HTTPS host is known.
+
+    FCM HTTP v1 strictly requires HTTPS URLs in webpush.fcm_options.link and rejects
+    relative '/...' paths with HTTP 400 INVALID_ARGUMENT. Relative path is always kept
+    in data.url for sw.js notificationclick handling.
+    """
+    safe_path = sanitize_internal_link(relative_path)
+    raw_origin = (
+        os.environ.get('PUBLIC_ORIGIN')
+        or os.environ.get('VERCEL_PROJECT_PRODUCTION_URL')
+        or os.environ.get('VERCEL_URL')
+        or ''
+    ).strip().rstrip('/')
+    if not raw_origin:
+        return None
+    if '://' not in raw_origin:
+        if raw_origin.startswith(('localhost', '127.0.0.1')):
+            return None
+        raw_origin = f'https://{raw_origin}'
+    if not raw_origin.lower().startswith('https://'):
+        return None
+    return f'{raw_origin}{safe_path}'
+
+
 def _send_single_token_v1(http_sess, endpoint, access_token, token, title, body, link, notif_type, tag):
     """Send a single FCM HTTP v1 webpush/data notification message."""
+    webpush_block = {
+        'headers': {
+            'Urgency': 'high',
+            'TTL': '86400',
+        },
+        'notification': {
+            'title': title[:120],
+            'body': body[:320],
+            'icon': '/static/images/cbs_official_seal.png',
+            'badge': '/static/images/logo-192.png',
+            'tag': tag[:64],
+        },
+    }
+    https_link = _resolve_https_fcm_link(link)
+    if https_link:
+        webpush_block['fcm_options'] = {'link': https_link}
+
     payload = {
         'message': {
             'token': token,
@@ -270,22 +312,7 @@ def _send_single_token_v1(http_sess, endpoint, access_token, token, title, body,
                 'icon': '/static/images/cbs_official_seal.png',
                 'badge': '/static/images/logo-192.png',
             },
-            'webpush': {
-                'headers': {
-                    'Urgency': 'high',
-                    'TTL': '86400',
-                },
-                'notification': {
-                    'title': title[:120],
-                    'body': body[:320],
-                    'icon': '/static/images/cbs_official_seal.png',
-                    'badge': '/static/images/logo-192.png',
-                    'tag': tag[:64],
-                },
-                'fcm_options': {
-                    'link': link,
-                },
-            },
+            'webpush': webpush_block,
         }
     }
 

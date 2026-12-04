@@ -1173,10 +1173,47 @@
         window.deferredPrompt = null;
       });
 
-      // ── Service Worker ──────────────────────────────────────
+      // ── Service Worker (Root scope '/' required for FCM closed-app push) ──
+      async function getPortalServiceWorkerRegistration() {
+        if (!('serviceWorker' in navigator)) return null;
+        if (window.__CBS_SW_PROMISE__) return window.__CBS_SW_PROMISE__;
+        window.__CBS_SW_PROMISE__ = (async () => {
+          try {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            for (const r of regs) {
+              if (r.scope && r.scope.endsWith('/static/js/')) {
+                await r.unregister().catch(() => {});
+              }
+            }
+            const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+              .catch(() => navigator.serviceWorker.register('/static/js/sw.js', { scope: '/' }));
+            if (!reg) return null;
+            if (!reg.active) {
+              await new Promise((resolve) => {
+                const sw = reg.installing || reg.waiting;
+                if (!sw) { resolve(); return; }
+                const timer = setTimeout(resolve, 6000);
+                sw.addEventListener('statechange', () => {
+                  if (sw.state === 'activated' || sw.state === 'redundant') {
+                    clearTimeout(timer);
+                    resolve();
+                  }
+                });
+              });
+            }
+            return reg;
+          } catch (err) {
+            console.warn('Service Worker root registration failed:', err);
+            window.__CBS_SW_PROMISE__ = null;
+            return null;
+          }
+        })();
+        return window.__CBS_SW_PROMISE__;
+      }
+
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/static/js/sw.js').catch(() => {});
+          getPortalServiceWorkerRegistration();
         });
       }
 
@@ -1322,16 +1359,28 @@
         });
       }
 
-      async function syncFcmDeviceToken() {
+      async function syncFcmDeviceToken(forceSync = false) {
         const cfg = window.__CBS_FCM_CONFIG__ || {};
-        if (!isPortalAuthenticated || !cfg.apiKey || !cfg.messagingSenderId || !cfg.appId || !cfg.projectId || !cfg.vapidKey) return false;
-        if (!('Notification' in window) || !('serviceWorker' in navigator)) return false;
-        if (Notification.permission !== 'granted') return false;
+        if (!isPortalAuthenticated || !cfg.apiKey || !cfg.messagingSenderId || !cfg.appId || !cfg.projectId || !cfg.vapidKey) {
+          window.__CBS_LAST_FCM_ERROR__ = 'Firebase Web SDK or VAPID env keys missing on server.';
+          return false;
+        }
+        if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+          window.__CBS_LAST_FCM_ERROR__ = 'Push Notifications not supported in this browser tab (on iPhone/iPad install via Add to Home Screen).';
+          return false;
+        }
+        if (Notification.permission !== 'granted') {
+          window.__CBS_LAST_FCM_ERROR__ = 'Notification permission is currently "' + Notification.permission + '".';
+          return false;
+        }
 
         try {
           await loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js');
           await loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js');
-          if (!window.firebase) return false;
+          if (!window.firebase) {
+            window.__CBS_LAST_FCM_ERROR__ = 'Firebase SDK failed to load.';
+            return false;
+          }
 
           if (!firebase.apps.length) {
             firebase.initializeApp({
@@ -1345,30 +1394,42 @@
           }
 
           const messaging = firebase.messaging();
-          const swReg = await navigator.serviceWorker.ready;
+          const swReg = await getPortalServiceWorkerRegistration();
+          if (!swReg) {
+            window.__CBS_LAST_FCM_ERROR__ = 'Service Worker could not activate for root scope.';
+            return false;
+          }
           const fcmToken = await messaging.getToken({
             vapidKey: cfg.vapidKey,
             serviceWorkerRegistration: swReg
           });
 
-          if (fcmToken) {
-            window.__CBS_ACTIVE_FCM_TOKEN__ = fcmToken;
-            const currentUid = "{{ session.get('user_id', '') }}";
-            const cachedMeta = localStorage.getItem('cbs_fcm_synced_meta') || '';
-            const targetMeta = currentUid + '|' + fcmToken;
-            if (cachedMeta !== targetMeta) {
-              const resp = await fetch('/api/fcm/register-token', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'X-CSRFToken': getPortalCsrfToken()
-                },
-                body: JSON.stringify({ token: fcmToken })
-              });
-              if (resp.ok) {
-                localStorage.setItem('cbs_fcm_synced_meta', targetMeta);
-              }
+          if (!fcmToken) {
+            window.__CBS_LAST_FCM_ERROR__ = 'FCM returned an empty device token.';
+            return false;
+          }
+
+          window.__CBS_ACTIVE_FCM_TOKEN__ = fcmToken;
+          const currentUid = "{{ session.get('user_id', '') }}";
+          const cachedMeta = localStorage.getItem('cbs_fcm_synced_meta') || '';
+          const targetMeta = currentUid + '|' + fcmToken;
+          if (forceSync || cachedMeta !== targetMeta) {
+            const resp = await fetch('/api/fcm/register-token', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getPortalCsrfToken()
+              },
+              body: JSON.stringify({ token: fcmToken })
+            });
+            if (resp.ok) {
+              localStorage.setItem('cbs_fcm_synced_meta', targetMeta);
+              window.__CBS_LAST_FCM_ERROR__ = '';
+            } else {
+              const errData = await resp.json().catch(() => ({}));
+              window.__CBS_LAST_FCM_ERROR__ = errData.error || ('Server rejected token (' + resp.status + ')');
+              return false;
             }
           }
 
@@ -1386,10 +1447,19 @@
           }
           return true;
         } catch (err) {
+          window.__CBS_LAST_FCM_ERROR__ = (err && err.message) ? err.message : String(err || 'Unknown FCM error');
           console.warn('FCM sync notice:', err);
           return false;
         }
       }
+      window.cbsSyncPushAlerts = async function() {
+        await requestNotificationPermission(true);
+        return {
+          synced: Boolean(window.__CBS_ACTIVE_FCM_TOKEN__),
+          permission: ('Notification' in window) ? Notification.permission : 'unsupported',
+          error: window.__CBS_LAST_FCM_ERROR__ || ''
+        };
+      };
 
       function showPushOptInPill() {
         const cfg = window.__CBS_FCM_CONFIG__ || {};
@@ -1427,17 +1497,17 @@
       }
 
       // ── Notification permission (Built-in + FCM Web Push) ───
-      async function requestNotificationPermission() {
+      async function requestNotificationPermission(forceSync = false) {
         if (!('Notification' in window)) return;
         if (Notification.permission === 'granted') {
-          await syncFcmDeviceToken();
+          await syncFcmDeviceToken(forceSync);
           return;
         }
         if (Notification.permission === 'default') {
           try {
             const permission = await Notification.requestPermission();
             if (permission === 'granted' && 'serviceWorker' in navigator) {
-              await syncFcmDeviceToken();
+              await syncFcmDeviceToken(true);
             }
           } catch (e) {
             console.warn('Notification permission check note:', e);
@@ -1448,11 +1518,9 @@
       document.addEventListener('DOMContentLoaded', () => {
         if (!isPortalAuthenticated) return;
         if ('Notification' in window && Notification.permission === 'granted') {
-          syncFcmDeviceToken();
+          syncFcmDeviceToken(false);
         } else if (window.__CBS_FCM_CONFIG__ && window.__CBS_FCM_CONFIG__.apiKey) {
-          setTimeout(showPushOptInPill, 1500);
-        } else if (typeof requestNotificationPermission === 'function') {
-          requestNotificationPermission();
+          setTimeout(showPushOptInPill, 900);
         }
       });
     </script>

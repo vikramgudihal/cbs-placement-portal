@@ -135,7 +135,8 @@ talisman = Talisman(
         'script-src': ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://unpkg.com", "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com", "https://www.gstatic.com"],
         'style-src': ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://unpkg.com", "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com"],
         'font-src': ["'self'", "data:", "https://fonts.gstatic.com", "https://cdn.jsdelivr.net", "https://unpkg.com", "https://cdnjs.cloudflare.com"],
-        'connect-src': ["'self'", "https://cdn.jsdelivr.net", "https://unpkg.com", "https://www.gstatic.com", "https://fcm.googleapis.com", "https://fcmregistrations.googleapis.com", "https://firebaseinstallations.googleapis.com"]
+        'worker-src': ["'self'"],
+        'connect-src': ["'self'", "https://cdn.jsdelivr.net", "https://unpkg.com", "https://www.gstatic.com", "https://www.googleapis.com", "https://fcm.googleapis.com", "https://fcmregistrations.googleapis.com", "https://firebaseinstallations.googleapis.com"]
     },
     force_https=False  # Set to True in production with proper SSL
 )
@@ -161,7 +162,10 @@ def add_performance_headers(response):
     response.headers.setdefault('Cross-Origin-Opener-Policy', 'same-origin-allow-popups')
     if _is_vercel_https or request.is_secure:
         response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
-    if request.path.startswith('/static/'):
+    if request.path in ('/sw.js', '/static/js/sw.js'):
+        response.headers['Cache-Control'] = 'no-cache, max-age=0, must-revalidate'
+        response.headers['Service-Worker-Allowed'] = '/'
+    elif request.path.startswith('/static/'):
         if request.path.endswith('sw.js') or request.path.endswith('manifest.json'):
             response.headers['Cache-Control'] = 'no-cache, max-age=0, must-revalidate'
         else:
@@ -949,6 +953,16 @@ def inject_notifications():
 
 
 # --- ROUTES ---
+
+@app.route('/sw.js')
+def service_worker_root():
+    """Serve Service Worker cleanly at root scope '/' so background push wakes up reliably."""
+    from flask import send_from_directory
+    resp = send_from_directory(os.path.join(app.root_path, 'static', 'js'), 'sw.js', mimetype='application/javascript')
+    resp.headers['Cache-Control'] = 'no-cache, max-age=0, must-revalidate'
+    resp.headers['Service-Worker-Allowed'] = '/'
+    return resp
+
 
 @app.route('/')
 def home():
@@ -4607,9 +4621,13 @@ def publish_announcement(ann_id):
 def notifications_page():
     user_id = ObjectId(session['user_id'])
     notifications = list(notifications_collection.find({'user_id': user_id}).sort('created_at', -1).limit(50))
-    # For full page, maybe limit 50?
-    notifications = list(notifications_collection.find({'user_id': user_id}).sort('created_at', -1).limit(50))
-    return render_template('notifications.html', notifications=notifications)
+    fcm_device_count = fcm_tokens_collection.count_documents({'user_id': user_id})
+    return render_template(
+        'notifications.html',
+        notifications=notifications,
+        fcm_server_enabled=is_fcm_server_configured(),
+        fcm_device_count=fcm_device_count,
+    )
 
 @app.route('/notifications/mark-read/<note_id>', methods=['POST'])
 @login_required(role=None)
@@ -6247,6 +6265,44 @@ def api_fcm_unregister_token():
     token = (payload.get('token') or session.pop('fcm_device_token', '') or '').strip() or None
     removed = unregister_fcm_token(db, uid, token=token)
     return jsonify({'success': True, 'removed': removed})
+
+
+@app.route('/api/fcm/status')
+@login_required()
+def api_fcm_status():
+    """Return safe FCM push diagnostic status strictly for the current authenticated user."""
+    uid = session.get('user_id')
+    count = fcm_tokens_collection.count_documents({'user_id': ObjectId(uid)}) if uid and ObjectId.is_valid(str(uid)) else 0
+    return jsonify({
+        'success': True,
+        'client_configured': is_fcm_client_configured(),
+        'server_configured': is_fcm_server_configured(),
+        'device_count': count,
+        'is_guest': bool(session.get('is_guest')),
+    })
+
+
+@app.route('/api/fcm/test-self', methods=['POST'])
+@login_required()
+def api_fcm_test_self():
+    """Send a test push strictly to the currently logged-in user's own subscribed device(s)."""
+    if session.get('is_guest'):
+        return jsonify({'success': False, 'error': 'Guest preview accounts cannot receive push alerts.'}), 403
+    uid = session.get('user_id')
+    if not uid or not ObjectId.is_valid(str(uid)):
+        return jsonify({'success': False, 'error': 'Invalid user session.'}), 401
+    if not is_fcm_server_configured():
+        return jsonify({'success': False, 'error': 'Firebase server credentials (FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY) are not configured on the server yet.'}), 400
+
+    res = _dispatch_fcm_users(
+        user_ids=[ObjectId(uid)],
+        title='🔔 CBS 3i-cell Test Push',
+        body='Background & mobile push notifications are working on this account!',
+        link='/notifications',
+        notif_type='test_push',
+        tag=f"cbs-test-{int(datetime.datetime.now().timestamp())}",
+    )
+    return jsonify({'success': True, **res})
 
 
 @app.route('/admin/notifications/broadcast', methods=['POST'])
