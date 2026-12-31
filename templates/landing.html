@@ -1938,6 +1938,55 @@
     </section>
 
     <!-- ============================================================
+         6B. DIRECT PWA APP INSTALL SECTION (HIDDEN ONCE INSTALLED)
+         ============================================================ -->
+    <section id="landingInstallSection" class="pwa-landing-section" aria-label="Install CBS 3i-cell App">
+      <div class="pwa-landing-left">
+        <div class="pwa-landing-badge">
+          <span class="pulse-indicator"></span>
+          <span>Official Campus App &bull; Instant Install</span>
+        </div>
+        <h2 class="pwa-landing-title">
+          Install CBS 3i-cell Directly on Your Device
+        </h2>
+        <p class="pwa-landing-desc">
+          Get instant lock-screen placement drive alerts, 1-tap dashboard access, and offline readiness on Android, iPhone, Windows, or Mac &mdash; no Play Store download needed.
+        </p>
+
+        <div class="pwa-landing-features">
+          <span class="pwa-feature-pill"><i class="ph-bold ph-bell-ringing"></i> Closed-App Drive Alerts</span>
+          <span class="pwa-feature-pill"><i class="ph-bold ph-lightning"></i> 1-Tap Launch (&lt; 2 MB)</span>
+          <span class="pwa-feature-pill"><i class="ph-bold ph-shield-check"></i> Official Verified PWA</span>
+        </div>
+
+        <div class="pwa-landing-actions">
+          <button type="button" id="landingDirectInstallBtn" onclick="installPWA()" class="btn-fluid-primary pwa-direct-btn">
+            <i class="ph-bold ph-download-simple"></i>
+            <span>Install App Now</span>
+          </button>
+          <span class="pwa-device-note">
+            <i class="ph-bold ph-device-mobile"></i> Works on Android, iOS &amp; Desktop
+          </span>
+        </div>
+      </div>
+
+      <div class="pwa-landing-right">
+        <div class="pwa-preview-card">
+          <div class="pwa-preview-logo-wrap">
+            <img src="{{ url_for('static', filename='images/logo-512.png') }}?v={{ asset_version }}" alt="CBS 3iCell App Icon" />
+          </div>
+          <div class="pwa-preview-meta">
+            <div class="pwa-preview-name">CBS 3i-cell Portal</div>
+            <div class="pwa-preview-sub">Chetan Business School</div>
+            <div class="pwa-preview-status">
+              <i class="ph-fill ph-check-circle"></i> Ready to Install
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
          7. HIGH-CONVERSION AMBIENT FOOTER BANNER
          ============================================================ -->
     <section class="fluid-cta-banner">
@@ -2456,18 +2505,213 @@
   }
 
   /* Compact Narrow Phones (<= 359px, e.g. 320px) */
+  .pwa-landing-section {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+    gap: 2rem;
+    align-items: center;
+    background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%);
+    border: 1.5px solid #bfdbfe;
+    border-radius: 26px;
+    padding: 2.1rem 2.25rem;
+    margin: 2.5rem 0 0.5rem;
+    box-shadow: 0 14px 36px -12px rgba(30, 64, 175, 0.14);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .pwa-landing-left {
+    min-width: 0;
+  }
+
+  .pwa-landing-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.36rem 0.85rem;
+    border-radius: 9999px;
+    background: #dbeafe;
+    color: #1e40af;
+    font-size: 0.78rem;
+    font-weight: 700;
+    margin-bottom: 0.9rem;
+  }
+
+  .pwa-landing-title {
+    font-size: clamp(1.38rem, 2.5vw, 1.95rem);
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.22;
+    margin: 0 0 0.65rem 0;
+  }
+
+  .pwa-landing-desc {
+    font-size: 0.94rem;
+    color: #475569;
+    line-height: 1.6;
+    margin: 0 0 1.15rem 0;
+    max-width: 600px;
+  }
+
+  .pwa-landing-features {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin-bottom: 1.35rem;
+  }
+
+  .pwa-feature-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.78rem;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #1e293b;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+
+  .pwa-feature-pill i {
+    color: #2563eb;
+  }
+
+  .pwa-landing-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.9rem 1.25rem;
+  }
+
+  .pwa-direct-btn {
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 10px 24px -6px rgba(37, 99, 235, 0.45);
+  }
+
+  .pwa-device-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #475569;
+  }
+
+  .pwa-landing-right {
+    display: flex;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .pwa-preview-card {
+    width: 100%;
+    max-width: 310px;
+    background: #ffffff;
+    border: 1.5px solid #dbeafe;
+    border-radius: 22px;
+    padding: 1.35rem 1.25rem;
+    box-shadow: 0 16px 34px -10px rgba(15, 23, 42, 0.14);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.85rem;
+  }
+
+  .pwa-preview-logo-wrap {
+    width: 88px;
+    height: 88px;
+    border-radius: 22px;
+    background: #ffffff;
+    border: 1.5px solid #dbeafe;
+    padding: 6px;
+    box-shadow: 0 10px 22px -6px rgba(37, 99, 235, 0.22);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .pwa-preview-logo-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+
+  .pwa-preview-name {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #0f172a;
+  }
+
+  .pwa-preview-sub {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #64748b;
+    margin-top: 0.15rem;
+  }
+
+  .pwa-preview-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.55rem;
+    padding: 0.28rem 0.72rem;
+    border-radius: 9999px;
+    background: #ecfdf5;
+    color: #047857;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+
+  @media (max-width: 900px) {
+    .pwa-landing-section {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 1.45rem 1.15rem;
+      gap: 1.35rem;
+      border-radius: 20px;
+      text-align: center;
+    }
+
+    .pwa-landing-features,
+    .pwa-landing-actions {
+      justify-content: center;
+    }
+
+    .pwa-direct-btn {
+      width: 100%;
+      max-width: 340px;
+      justify-content: center;
+    }
+
+    .pwa-preview-card {
+      flex-direction: row;
+      text-align: left;
+      max-width: 100%;
+      padding: 1rem 1.05rem;
+    }
+
+    .pwa-preview-logo-wrap {
+      width: 64px;
+      height: 64px;
+      border-radius: 16px;
+      flex-shrink: 0;
+    }
+  }
+
   @media (max-width: 768px) {
     #installPrompt {
       top: auto !important;
       bottom: 14px !important;
-      padding: 0.68rem 0.85rem !important;
+      padding: 0.72rem 0.85rem !important;
       gap: 0.55rem !important;
     }
 
     #installPrompt .install-icon {
-      width: 36px !important;
-      height: 36px !important;
-      font-size: 1.05rem !important;
+      width: 38px !important;
+      height: 38px !important;
     }
 
     #installPrompt .install-text h4 {
@@ -2507,6 +2751,15 @@
     }
   }
 </style>
+<script>
+  (function () {
+    var sec = document.getElementById('landingInstallSection');
+    if (!sec) return;
+    if (window.isPortalAppInstalled && window.isPortalAppInstalled()) {
+      sec.style.display = 'none';
+    }
+  })();
+</script>
 {% endblock %}
 
 {% block footer %}

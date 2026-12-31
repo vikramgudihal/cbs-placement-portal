@@ -673,21 +673,49 @@
     </nav>
     {% endif %}
 
-    <!-- ── PWA INSTALL PROMPT ──────────────────────────────── -->
-    <div id="installPrompt" class="install-prompt">
+    <!-- ── PWA INSTALL PROMPT (LEFT DESKTOP / BOTTOM MOBILE) ── -->
+    <div id="installPrompt" class="install-prompt" role="dialog" aria-label="Install CBS 3i-cell App">
       <div class="install-content">
         <div class="install-icon">
-          <i class="ph-fill ph-download-simple"></i>
+          <img
+            src="{{ url_for('static', filename='images/logo-192.png') }}?v={{ asset_version }}"
+            alt="CBS 3iCell Logo"
+          />
         </div>
         <div class="install-text">
-          <h4>Install App</h4>
-          <p>Add to home screen for a better experience</p>
+          <h4>Install CBS 3i-cell App</h4>
+          <p>1-tap access &amp; instant drive alerts</p>
         </div>
       </div>
-      <button onclick="installPWA()" class="btn btn-primary btn-sm">Install</button>
-      <button onclick="closeInstallPrompt()" class="close-prompt-btn">
-        <i class="ph ph-x"></i>
+      <button type="button" id="installPromptBtn" onclick="installPWA()" class="btn btn-primary btn-sm install-cta-btn">
+        <i class="ph-bold ph-download-simple"></i>
+        <span>Install</span>
       </button>
+      <button type="button" onclick="closeInstallPrompt()" class="close-prompt-btn" aria-label="Close install popup">
+        <i class="ph-bold ph-x"></i>
+      </button>
+    </div>
+
+    <!-- ── GUIDED PWA INSTALL FALLBACK MODAL (iOS / Manual) ── -->
+    <div id="pwaInstallGuideModal" class="modal-overlay" style="display: none;">
+      <div class="modal-content" style="max-width: 420px; width: 92vw; border-radius: 22px; padding: 1.6rem 1.45rem; border: 1.5px solid #dbeafe; box-shadow: 0 25px 55px -12px rgba(15, 23, 42, 0.28); text-align: left;">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem;">
+          <div style="display: flex; align-items: center; gap: 0.7rem;">
+            <div style="width: 46px; height: 46px; border-radius: 13px; background: #ffffff; border: 1.5px solid #dbeafe; padding: 4px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+              <img src="{{ url_for('static', filename='images/logo-192.png') }}?v={{ asset_version }}" alt="CBS 3iCell" style="width: 100%; height: 100%; object-fit: contain;" />
+            </div>
+            <div>
+              <h3 style="margin: 0; font-size: 1.05rem; font-weight: 800; color: #0f172a;">Install CBS 3i-cell App</h3>
+              <p style="margin: 0.1rem 0 0; font-size: 0.78rem; color: #64748b;">Takes 5 seconds &bull; No Play Store needed</p>
+            </div>
+          </div>
+          <button type="button" onclick="closePwaGuideModal()" class="close-prompt-btn" aria-label="Close guide">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+        <div id="pwaGuideSteps" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 0.95rem 1rem; font-size: 0.85rem; color: #334155; line-height: 1.55;"></div>
+        <button type="button" onclick="closePwaGuideModal()" class="btn btn-primary" style="width: 100%; margin-top: 1rem; border-radius: 12px; padding: 0.65rem 1rem; font-weight: 700; justify-content: center;">Got It</button>
+      </div>
     </div>
 
     <!-- ── LOGOUT MODAL ────────────────────────────────────── -->
@@ -1139,38 +1167,149 @@
         });
       }
 
-      // ── PWA Install ─────────────────────────────────────────
+      // ── PWA Install (Smart Left Popup + Direct Native Install) ──
       window.deferredPrompt = null;
       const installPrompt = document.getElementById('installPrompt');
+      const pwaGuideModal = document.getElementById('pwaInstallGuideModal');
+
+      function isPortalAppInstalled() {
+        try {
+          if (window.matchMedia && (
+            window.matchMedia('(display-mode: standalone)').matches ||
+            window.matchMedia('(display-mode: window-controls-overlay)').matches
+          )) {
+            return true;
+          }
+          if (window.navigator.standalone === true) return true;
+          if (document.referrer && document.referrer.indexOf('android-app://') === 0) return true;
+          if (localStorage.getItem('cbs_pwa_installed') === '1') return true;
+        } catch (err) {}
+        return false;
+      }
+      window.isPortalAppInstalled = isPortalAppInstalled;
+
+      function syncInstallVisibility() {
+        const installed = isPortalAppInstalled();
+        const landingSection = document.getElementById('landingInstallSection');
+        if (landingSection) {
+          landingSection.style.display = installed ? 'none' : '';
+        }
+        if (installed && installPrompt) {
+          installPrompt.classList.remove('visible');
+          installPrompt.style.display = 'none';
+        }
+      }
+      window.syncInstallVisibility = syncInstallVisibility;
+
+      function showInstallPromptUI() {
+        if (!installPrompt) return;
+        if (isPortalAppInstalled()) return;
+        if (sessionStorage.getItem('pwa_prompt_dismissed') === '1') return;
+        installPrompt.style.display = 'flex';
+        requestAnimationFrame(() => {
+          installPrompt.classList.add('visible');
+        });
+      }
 
       window.addEventListener('beforeinstallprompt', e => {
         e.preventDefault();
         window.deferredPrompt = e;
-        if (installPrompt && !localStorage.getItem('pwa_prompt_dismissed')) {
-          installPrompt.style.display = 'flex';
-          setTimeout(() => installPrompt.classList.add('visible'), 100);
-        }
+        try { localStorage.removeItem('cbs_pwa_installed'); } catch (err) {}
+        syncInstallVisibility();
+        showInstallPromptUI();
       });
 
       function closeInstallPrompt() {
-        localStorage.setItem('pwa_prompt_dismissed', '1');
+        try { sessionStorage.setItem('pwa_prompt_dismissed', '1'); } catch (err) {}
         if (installPrompt) {
           installPrompt.classList.remove('visible');
-          setTimeout(() => { installPrompt.style.display = 'none'; }, 300);
+          setTimeout(() => { installPrompt.style.display = 'none'; }, 280);
         }
       }
 
+      function closePwaGuideModal() {
+        if (pwaGuideModal) pwaGuideModal.style.display = 'none';
+      }
+
+      function openPwaGuideModal() {
+        const stepsEl = document.getElementById('pwaGuideSteps');
+        if (!pwaGuideModal || !stepsEl) return;
+        const ua = navigator.userAgent || '';
+        const isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
+        const isAndroid = /Android/i.test(ua);
+        if (isIOS) {
+          stepsEl.innerHTML =
+            '<div style="font-weight:700;color:#0f172a;margin-bottom:0.45rem;">iPhone / iPad (Safari):</div>' +
+            '<ol style="margin:0;padding-left:1.2rem;display:grid;gap:0.35rem;">' +
+            '<li>Tap the <strong>Share</strong> icon (<i class="ph-bold ph-export"></i>) at the bottom of Safari.</li>' +
+            '<li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>' +
+            '<li>Tap <strong>Add</strong> in the top-right corner.</li>' +
+            '</ol>';
+        } else if (isAndroid) {
+          stepsEl.innerHTML =
+            '<div style="font-weight:700;color:#0f172a;margin-bottom:0.45rem;">Android (Chrome):</div>' +
+            '<ol style="margin:0;padding-left:1.2rem;display:grid;gap:0.35rem;">' +
+            '<li>Tap the <strong>&#8942;</strong> menu in the top-right corner of Chrome.</li>' +
+            '<li>Tap <strong>Install app</strong> (or <strong>Add to Home screen</strong>).</li>' +
+            '<li>Confirm <strong>Install</strong> to add CBS 3i-cell to your phone.</li>' +
+            '</ol>';
+        } else {
+          stepsEl.innerHTML =
+            '<div style="font-weight:700;color:#0f172a;margin-bottom:0.45rem;">Desktop (Chrome / Edge):</div>' +
+            '<ol style="margin:0;padding-left:1.2rem;display:grid;gap:0.35rem;">' +
+            '<li>Click the <strong>Install icon</strong> in the top-right of your browser address bar, OR open browser menu (<strong>&#8942;</strong>).</li>' +
+            '<li>Choose <strong>Install CBS 3i-cell Placement Portal</strong>.</li>' +
+            '<li>Click <strong>Install</strong> to launch it like a native app.</li>' +
+            '</ol>';
+        }
+        pwaGuideModal.style.display = 'flex';
+      }
+
+      if (pwaGuideModal) {
+        pwaGuideModal.addEventListener('click', function(e) {
+          if (e.target === this) closePwaGuideModal();
+        });
+      }
+
       async function installPWA() {
-        if (!window.deferredPrompt) return;
-        window.deferredPrompt.prompt();
-        const { outcome } = await window.deferredPrompt.userChoice;
-        window.deferredPrompt = null;
-        closeInstallPrompt();
+        if (window.deferredPrompt) {
+          const promptEvt = window.deferredPrompt;
+          window.deferredPrompt = null;
+          promptEvt.prompt();
+          const { outcome } = await promptEvt.userChoice;
+          if (outcome === 'accepted') {
+            try { localStorage.setItem('cbs_pwa_installed', '1'); } catch (err) {}
+            syncInstallVisibility();
+            closeInstallPrompt();
+          }
+          return;
+        }
+        openPwaGuideModal();
       }
 
       window.addEventListener('appinstalled', () => {
-        closeInstallPrompt();
+        try { localStorage.setItem('cbs_pwa_installed', '1'); } catch (err) {}
         window.deferredPrompt = null;
+        syncInstallVisibility();
+        closeInstallPrompt();
+        closePwaGuideModal();
+      });
+
+      document.addEventListener('DOMContentLoaded', async () => {
+        try {
+          if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) {
+            localStorage.setItem('cbs_pwa_installed', '1');
+          } else if (navigator.getInstalledRelatedApps) {
+            const apps = await navigator.getInstalledRelatedApps().catch(() => []);
+            if (Array.isArray(apps) && apps.length > 0) {
+              localStorage.setItem('cbs_pwa_installed', '1');
+            }
+          }
+        } catch (err) {}
+        syncInstallVisibility();
+        if (!isPortalAppInstalled() && sessionStorage.getItem('pwa_prompt_dismissed') !== '1') {
+          setTimeout(showInstallPromptUI, 1100);
+        }
       });
 
       // ── Service Worker (Root scope '/' required for FCM closed-app push) ──
