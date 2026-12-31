@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cbs-3icell-v12';
+const CACHE_NAME = 'cbs-3icell-v13';
 const PRECACHE_ASSETS = [
     '/pwa-launch',
     '/',
